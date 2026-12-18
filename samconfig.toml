@@ -1,0 +1,14 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "cnj"
+resolve_s3 = true
+s3_prefix = "cnj"
+region = "ap-south-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "AllowedOrigins=\"http://localhost:5173\" Provider=\"railradar\" AppVersion=\"dev\""
+image_repositories = []
+
+[default.global.parameters]
+region = "ap-south-1"
