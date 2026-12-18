@@ -11,7 +11,7 @@
       { "a": "DLI",  "b": "ANVT", "metro": 45, "cab": 45 }
     ]
   },
-  "MUMBAI":    { "stations": ["CSMT","LTT","BCT","DR","BDTS","TNA","KYN"], "transfers": [] },
+  "MUMBAI":    { "stations": ["CSMT","LTT","MMCT","DR","BDTS","TNA","KYN"], "transfers": [] },
   "KOLKATA":   { "stations": ["HWH","SDAH","KOAA","SHM"], "transfers": [] },
   "CHENNAI":   { "stations": ["MAS","MS","TBM"], "transfers": [] },
   "BENGALURU": { "stations": ["SBC","YPR","SMVB","BNC"], "transfers": [] },
