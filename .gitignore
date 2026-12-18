@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.aws-sam/
+coverage/
+*.log
+.env*
+# local planning docs and prompts: never commit
+CLAUDE.md
+MASTER_PROMPT.md
+docs/
+.claude/
+# raw upstream recordings (RailRadar terms: no bulk redistribution)
+fixtures/recordings/
