@@ -1,4 +1,4 @@
-// Amplify Gen 3 app settings. Install/build/output come from the app (npm install, npm run build, dist, root web).
+// Amplify Gen 3 app settings (git deploys read this file at the repo root). Install/build/output/root dir (web) are stored on the app.
 {
   "name": "junction",
   // client-side routes (/t/:id, /setup/...) get index.html; real files and missing assets keep their own responses
