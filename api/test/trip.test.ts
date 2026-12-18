@@ -60,6 +60,7 @@ describe('tripView', () => {
     expect(v.status).toMatchObject({ state: 'NOT_STARTED', source: 'RailRadar' });
     expect(v.change).toMatchObject({ arriveStn: 'NDLS', departStn: 'NDLS', requiredTransferMin: 40 });
     expect(v.replay).toBe(false);
+    expect(v.names).toEqual({ LKO: 'Lucknow', NDLS: 'New Delhi', BPL: 'Bhopal' });
   });
 
   it('shows owner settings and alert switches to the owner', () => {

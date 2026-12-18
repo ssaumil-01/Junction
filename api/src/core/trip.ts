@@ -42,6 +42,9 @@ export function buildTrip(a: {
       { trainNo: t2.trainNo, trainName: t2.trainName, runDate: o.leg2RunDate, fromStn: o.departStn, toStn: req.leg2.alightStn, schedDepChange: o.schedDepChange, schedArrFinal, stops: t2.stops.map((s) => s.code) },
     ],
     change: { arriveStn: o.arriveStn, departStn: o.departStn, sameStation: o.sameStation, cityGroup: o.cityGroup, baseTransferMin: o.baseTransferMin, mode: o.mode, estimate: o.estimate },
+    names: Object.fromEntries([...t1.stops, ...t2.stops]
+      .filter((s) => [req.leg1.boardStn, o.arriveStn, o.departStn, req.leg2.alightStn].includes(s.code))
+      .map((s) => [s.code, s.name])),
     extraBufferMin: c.extraBufferMin, linkedPnr: c.linkedPnr, ticketStatus2: c.ticketStatus2,
     status: { ...risk, computedAt: nowIso },
     candidateState: risk.state, candidateCount: 0, notifyCount: 0,
@@ -82,6 +85,7 @@ export function tripView(trip: TripItem, opts: { isOwner: boolean; now: Date; al
       reason: s.reason, computedAt: s.computedAt, dataAsOf: s.dataAsOf, source: trip.mode === 'REPLAY' ? 'Replay' : 'RailRadar',
     },
     decideBy: { show: d.show, deadline: d.deadline, deductionPct: d.deductionPct, ruleId: d.ruleId, lines: d.lines, disclaimer: d.disclaimer },
+    names: trip.names ?? {},
     planBPreview: [], // filled by Plan B (3.4)
     ...(opts.isOwner
       ? { owner: { extraBufferMin: trip.extraBufferMin, linkedPnr: trip.linkedPnr, ticketStatus2: trip.ticketStatus2, alerts: opts.alerts ?? { push: false, email: false } } }

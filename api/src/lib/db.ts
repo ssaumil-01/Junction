@@ -40,6 +40,7 @@ export interface TripItem {
   createdAt: IsoUtc;
   legs: [TripLeg, TripLeg];
   change: Record<string, unknown>;
+  names?: Record<string, string>; // station code -> name for the trip's own stations, so any viewer can show names
   extraBufferMin: 0 | 15 | 30;
   linkedPnr: 'YES' | 'NO' | 'UNSURE';
   ticketStatus2: 'CONFIRMED' | 'RAC_WL' | 'UNSURE';
