@@ -1,38 +1,121 @@
 import { describe, expect, it } from 'vitest';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { route } from '../src/handlers/api';
-import { fixedClock } from '../src/lib/clock';
+import { fixedClock, type Clock } from '../src/lib/clock';
+import type { Deps } from '../src/lib/context';
+import { FakeProvider } from '../src/providers/fake';
+import { UpstreamError, type TrainDataProvider, type TrainSchedule } from '../src/providers/types';
 
 const clock = fixedClock('2026-12-18T09:00:00Z');
-const req = (method: string, path: string) =>
-  ({ rawPath: path, requestContext: { http: { method, path } } }) as unknown as APIGatewayProxyEventV2;
+const req = (method: string, path: string, ip = '203.0.113.7') =>
+  ({ rawPath: path, requestContext: { http: { method, path, sourceIp: ip } } }) as unknown as APIGatewayProxyEventV2;
+const body = (res: { body?: string }) => JSON.parse(res.body as string);
+
+const schedule: TrainSchedule = {
+  trainNo: '99931', trainName: 'Test Express', runDays: ['SAT'],
+  stops: [
+    { code: 'NDLS', name: 'New Delhi', day: 1, arr: null, dep: '21:15', distanceKm: 0 },
+    { code: 'LKO', name: 'Lucknow', day: 2, arr: '06:30', dep: null, distanceKm: 512 },
+  ],
+};
+
+function deps(over: { provider?: TrainDataProvider; clock?: Clock; rlCount?: number } = {}) {
+  const cache = new Map<string, unknown>();
+  const puts: unknown[][] = [];
+  const rlKeys: string[] = [];
+  const d: Deps = {
+    clock: over.clock ?? clock,
+    provider: over.provider ?? new FakeProvider({ schedules: { '99931': schedule } }, clock),
+    salt: async () => 'test-salt',
+    db: {
+      async getCache<T>(kind: string, key: string) {
+        const v = cache.get(`${kind}#${key}`);
+        return v === undefined ? undefined : { data: v as T, fetchedAt: '2026-12-18T08:00:00Z' };
+      },
+      async putCache(kind, key, data, ttlSec) {
+        puts.push([kind, key, ttlSec]);
+        cache.set(`${kind}#${key}`, data);
+      },
+      async hitRateLimit(key) {
+        rlKeys.push(key);
+        return over.rlCount ?? 1;
+      },
+    },
+  };
+  return { d, puts, rlKeys };
+}
 
 describe('api router', () => {
   it('GET /health returns ok, version and time', async () => {
-    const res = await route(req('GET', '/health'), clock);
+    const res = await route(req('GET', '/health'), deps().d);
     expect(res.statusCode).toBe(200);
     expect(res.headers?.['content-type']).toBe('application/json');
-    expect(JSON.parse(res.body as string)).toEqual({ ok: true, version: 'dev', time: '2026-12-18T09:00:00.000Z' });
+    expect(body(res)).toEqual({ ok: true, version: 'dev', time: '2026-12-18T09:00:00.000Z' });
   });
 
   it('unknown route uses the error envelope with 404', async () => {
-    const res = await route(req('GET', '/nope'), clock);
+    const res = await route(req('GET', '/nope'), deps().d);
     expect(res.statusCode).toBe(404);
-    const body = JSON.parse(res.body as string);
-    expect(body.error.code).toBe('NOT_FOUND');
-    expect(typeof body.error.message).toBe('string');
+    expect(body(res).error.code).toBe('NOT_FOUND');
+    expect(typeof body(res).error.message).toBe('string');
   });
 
   it('wrong method on a known path is also NOT_FOUND', async () => {
-    const res = await route(req('POST', '/health'), clock);
-    expect(res.statusCode).toBe(404);
+    expect((await route(req('POST', '/health'), deps().d)).statusCode).toBe(404);
   });
 
   it('a thrown error becomes INTERNAL 500 without leaking details', async () => {
     const boom = { now: () => { throw new Error('secret detail'); } };
-    const res = await route(req('GET', '/health'), boom);
+    const res = await route(req('GET', '/health'), deps({ clock: boom }).d);
     expect(res.statusCode).toBe(500);
     expect(res.body).not.toContain('secret detail');
-    expect(JSON.parse(res.body as string).error.code).toBe('INTERNAL');
+    expect(body(res).error.code).toBe('INTERNAL');
+  });
+});
+
+describe('GET /trains/{trainNo}', () => {
+  it('returns the schedule and caches it for 7 days', async () => {
+    const { d, puts } = deps();
+    const res = await route(req('GET', '/trains/99931'), d);
+    expect(res.statusCode).toBe(200);
+    expect(body(res)).toEqual(schedule);
+    expect(puts).toEqual([['SCHED', '99931', 7 * 86400]]);
+  });
+
+  it('serves the second request from the cache', async () => {
+    const provider = new FakeProvider({ schedules: { '99931': schedule } }, clock);
+    const { d } = deps({ provider });
+    await route(req('GET', '/trains/99931'), d);
+    const res = await route(req('GET', '/trains/99931'), d);
+    expect(body(res).trainName).toBe('Test Express');
+    expect(provider.calls).toEqual(['schedule:99931']);
+  });
+
+  it.each(['123', '12a45', '123456'])('rejects %s with INVALID_TRAIN_NO', async (no) => {
+    const res = await route(req('GET', `/trains/${no}`), deps().d);
+    expect(res.statusCode).toBe(400);
+    expect(body(res).error.code).toBe('INVALID_TRAIN_NO');
+  });
+
+  it('answers TRAIN_NOT_FOUND for an unknown train', async () => {
+    const res = await route(req('GET', '/trains/11111'), deps().d);
+    expect(res.statusCode).toBe(404);
+    expect(body(res).error).toMatchObject({ code: 'TRAIN_NOT_FOUND', message: "We couldn't find train 11111." });
+  });
+
+  it.each([0, 429, 500])('maps upstream %i to UPSTREAM_UNAVAILABLE', async (status) => {
+    const provider = { getSchedule: async () => { throw new UpstreamError(status, 'x'); } } as unknown as TrainDataProvider;
+    const res = await route(req('GET', '/trains/99931'), deps({ provider }).d);
+    expect(res.statusCode).toBe(503);
+    expect(body(res).error.code).toBe('UPSTREAM_UNAVAILABLE');
+  });
+
+  it('rate-limits per hashed IP, 60 a minute', async () => {
+    const { d, rlKeys } = deps({ rlCount: 61 });
+    const res = await route(req('GET', '/trains/99931'), d);
+    expect(res.statusCode).toBe(429);
+    expect(body(res).error.code).toBe('RATE_LIMITED');
+    expect(rlKeys[0]).toMatch(/^[0-9a-f]{32}$/);
+    expect(rlKeys[0]).not.toContain('203.0.113.7');
   });
 });

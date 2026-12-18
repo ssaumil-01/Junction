@@ -28,6 +28,7 @@ Globals:
         SSM_PREFIX: /cnj
         ALLOWED_ORIGINS: !Join [',', !Ref AllowedOrigins]
         APP_VERSION: !Ref AppVersion
+        QUOTA_MONTHLY: '30000'
         NODE_OPTIONS: --enable-source-maps
 
 Resources:
@@ -88,6 +89,9 @@ Resources:
         Target: es2022
         Minify: true
         Sourcemap: true
+        # CJS deps (AWS SDK) call require(); give the ESM bundle one
+        Banner:
+          - js=import { createRequire } from "module"; const require = createRequire(import.meta.url);
         EntryPoints: [src/handlers/api.ts]
 
   WatcherFunction:
@@ -113,6 +117,9 @@ Resources:
         Target: es2022
         Minify: true
         Sourcemap: true
+        # CJS deps (AWS SDK) call require(); give the ESM bundle one
+        Banner:
+          - js=import { createRequire } from "module"; const require = createRequire(import.meta.url);
         EntryPoints: [src/handlers/watcher.ts]
 
 Outputs:
