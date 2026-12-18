@@ -110,7 +110,7 @@ Resources:
           Type: ScheduleV2
           Properties:
             ScheduleExpression: rate(5 minutes)
-            State: DISABLED
+            State: ENABLED
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
