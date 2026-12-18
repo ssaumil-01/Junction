@@ -13,10 +13,15 @@
     "@types/aws-lambda": "^8.10.165",
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
+    "aws-sdk-client-mock": "^4.1.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1193.0",
+    "@aws-sdk/lib-dynamodb": "^3.1193.0"
   }
 }
