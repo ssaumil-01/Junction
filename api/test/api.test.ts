@@ -25,6 +25,7 @@ function deps(over: { provider?: TrainDataProvider; clock?: Clock; rlCount?: num
   const trips = new Map<string, TripItem>();
   const puts: unknown[][] = [];
   const rlKeys: string[] = [];
+  const pushes = new Map<string, { SK: string; endpoint: string; p256dh: string; auth: string; createdAt: string }>();
   const d: Deps = {
     clock: over.clock ?? clock,
     provider: over.provider ?? new FakeProvider({ schedules: { '99931': schedule } }, clock),
@@ -53,15 +54,21 @@ function deps(over: { provider?: TrainDataProvider; clock?: Clock; rlCount?: num
       async deleteTrip(trip) {
         trips.delete(trip.tripId);
       },
-      async listPush() {
-        return [];
+      async listPush(id) {
+        return [...pushes.entries()].filter(([k]) => k.startsWith(`${id}|`)).map(([, v]) => v);
+      },
+      async putPush(id, idHash, sub) {
+        pushes.set(`${id}|${idHash}`, { SK: `PUSH#${idHash}`, ...sub });
+      },
+      async deletePush(id, idHash) {
+        pushes.delete(`${id}|${idHash}`);
       },
       async getEmail() {
         return undefined;
       },
     },
   };
-  return { d, puts, rlKeys, trips };
+  return { d, puts, rlKeys, trips, pushes };
 }
 
 describe('api router', () => {
@@ -70,6 +77,13 @@ describe('api router', () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers?.['content-type']).toBe('application/json');
     expect(body(res)).toEqual({ ok: true, version: 'dev', time: '2026-12-18T09:00:00.000Z' });
+  });
+
+  it('GET /config/public gives the VAPID public key and provider', async () => {
+    process.env.VAPID_PUBLIC_KEY = 'BTestKey';
+    const res = await route(req('GET', '/config/public'), deps().d);
+    delete process.env.VAPID_PUBLIC_KEY;
+    expect(body(res)).toEqual({ vapidPublicKey: 'BTestKey', provider: 'railradar', replay: false });
   });
 
   it('unknown route uses the error envelope with 404', async () => {
@@ -242,6 +256,35 @@ describe('trips', () => {
     const del = await route(ev('DELETE', `/trips/${tripId}`, undefined, { 'x-owner-token': ownerToken }), d);
     expect(del.statusCode).toBe(204);
     expect(body(await route(ev('GET', `/trips/${tripId}`), d)).error.code).toBe('TRIP_NOT_FOUND');
+  });
+
+  it('adds, re-adds and removes push subscriptions for the owner only, max 2', async () => {
+    const { d, pushes } = setup();
+    const { tripId, ownerToken } = body(await route(ev('POST', '/trips', create), d));
+    const own = { 'x-owner-token': ownerToken };
+    const sub = (n: number) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/abc${n}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } });
+    const path = `/trips/${tripId}/push`;
+
+    expect(body(await route(ev('POST', path, sub(1)), d)).error.code).toBe('UNAUTHORIZED');
+    expect((await route(ev('POST', path, sub(1), own), d)).statusCode).toBe(201);
+    expect((await route(ev('POST', path, sub(1), own), d)).statusCode).toBe(201); // same phone again: no new item
+    expect((await route(ev('POST', path, sub(2), own), d)).statusCode).toBe(201);
+    expect(pushes.size).toBe(2);
+    expect(body(await route(ev('POST', path, sub(3), own), d)).error.code).toBe('LIMIT_REACHED');
+    expect(body(await route(ev('GET', `/trips/${tripId}`, undefined, own), d)).owner.alerts.push).toBe(true);
+
+    expect((await route(ev('DELETE', path, { endpoint: sub(1).endpoint }, own), d)).statusCode).toBe(204);
+    expect(pushes.size).toBe(1);
+  });
+
+  it('refuses push endpoints that are not a browser push service', async () => {
+    const { d } = setup();
+    const { tripId, ownerToken } = body(await route(ev('POST', '/trips', create), d));
+    const keys = { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) };
+    for (const endpoint of ['http://fcm.googleapis.com/x', 'https://evil.example/fcm.googleapis.com/x', 'https://googleapis.com.evil.example/x']) {
+      const res = await route(ev('POST', `/trips/${tripId}/push`, { endpoint, keys }, { 'x-owner-token': ownerToken }), d);
+      expect(body(res).error).toMatchObject({ code: 'VALIDATION', details: { field: 'endpoint' } });
+    }
   });
 
   it('answers TRIP_NOT_FOUND for a malformed id', async () => {

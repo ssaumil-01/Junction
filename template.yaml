@@ -31,6 +31,7 @@ Globals:
         QUOTA_MONTHLY: '30000'
         MAX_ACTIVE_TRIPS: '300'
         PUBLIC_APP_URL: !Select [0, !Ref AllowedOrigins]
+        VAPID_PUBLIC_KEY: '{{resolve:ssm:/cnj/vapid/publicKey}}'
         NODE_OPTIONS: --enable-source-maps
 
 Resources:

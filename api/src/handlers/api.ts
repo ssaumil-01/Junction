@@ -134,6 +134,30 @@ async function deleteTrip(id: string, event: APIGatewayProxyEventV2, d: Deps): P
   return { statusCode: 204 };
 }
 
+// Only real browser push services: the watcher POSTs to this URL, so it must not point anywhere else.
+const PUSH_ENDPOINT = /^https:\/\/([a-z0-9-]+\.)*(googleapis\.com|mozilla\.com|push\.apple\.com|notify\.windows\.com)\/\S{1,900}$/;
+const PUSH_KEY = /^[A-Za-z0-9_-]{16,200}={0,2}$/;
+const MAX_PUSH_PER_TRIP = 2; // TRD §6
+
+/** POST/DELETE /trips/{id}/push (BACKEND_SCHEMA §3.9–3.10), owner only. */
+async function push(id: string, event: APIGatewayProxyEventV2, d: Deps, add: boolean): Promise<Result> {
+  const b = readBody(event);
+  const { trip, isOwner } = await loadTrip(id, event, d);
+  if (!isOwner) throw new ApiError('UNAUTHORIZED');
+  const endpoint = field(b, 'endpoint', PUSH_ENDPOINT, 'endpoint');
+  const idHash = hashToken(endpoint).slice(0, 16);
+  if (!add) {
+    await d.db.deletePush(id, idHash);
+    return { statusCode: 204 };
+  }
+  const p256dh = field(b.keys, 'p256dh', PUSH_KEY, 'keys.p256dh');
+  const auth = field(b.keys, 'auth', PUSH_KEY, 'keys.auth');
+  const existing = await d.db.listPush(id);
+  if (!existing.some((p) => p.SK === `PUSH#${idHash}`) && existing.length >= MAX_PUSH_PER_TRIP) throw new ApiError('LIMIT_REACHED');
+  await d.db.putPush(id, idHash, { endpoint, p256dh, auth, createdAt: d.clock.now().toISOString() }, trip.expiresAt);
+  return { statusCode: 201 };
+}
+
 async function getTrain(trainNo: string, event: APIGatewayProxyEventV2, d: Deps): Promise<TrainSchedule> {
   if (!TRAIN_NO.test(trainNo)) throw new ApiError('INVALID_TRAIN_NO');
   await limitIp(event, d, 'trains');
@@ -161,6 +185,9 @@ export async function route(event: APIGatewayProxyEventV2, d: Deps): Promise<Res
     if (method === 'GET' && path === '/health') {
       return json(200, { ok: true, version: process.env.APP_VERSION ?? 'dev', time: d.clock.now().toISOString() });
     }
+    if (method === 'GET' && path === '/config/public') {
+      return json(200, { vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? '', provider: process.env.PROVIDER ?? 'railradar', replay: process.env.PROVIDER === 'replay' });
+    }
     const train = method === 'GET' ? /^\/trains\/([^/]+)$/.exec(path) : null;
     if (train) return json(200, await getTrain(decodeURIComponent(train[1]!), event, d));
     if (method === 'POST' && path === '/connections/preview') return json(200, await preview(event, d));
@@ -168,6 +195,8 @@ export async function route(event: APIGatewayProxyEventV2, d: Deps): Promise<Res
     const trip = /^\/trips\/([^/]+)$/.exec(path);
     if (trip && method === 'GET') return json(200, await getTripView(trip[1]!, event, d));
     if (trip && method === 'DELETE') return await deleteTrip(trip[1]!, event, d);
+    const sub = /^\/trips\/([^/]+)\/push$/.exec(path);
+    if (sub && (method === 'POST' || method === 'DELETE')) return await push(sub[1]!, event, d, method === 'POST');
     throw new ApiError('NOT_FOUND');
   } catch (err) {
     const e = err instanceof ApiError ? err : new ApiError('INTERNAL');
