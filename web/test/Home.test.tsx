@@ -1,12 +1,41 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from '../src/App';
 import { I18nProvider, type Lang } from '../src/lib/i18n';
 import { formatTime } from '../src/lib/time';
+import { apiError, json, T1, T2, view } from './fixtures';
 
-const renderApp = (lang: Lang = 'en', path = '/') =>
+type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
+let routes: Record<string, Handler>;
+let calls: { url: string; init: RequestInit }[];
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  calls = [];
+  routes = {
+    'GET /trains/99901': () => json(T1),
+    'GET /trains/99902': () => json(T2),
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      calls.push({ url, init });
+      const key = `${init.method ?? 'GET'} ${new URL(url, 'http://x').pathname}`;
+      const h = routes[key];
+      if (!h) throw new Error(`no route for ${key}`);
+      return h(url, init);
+    }),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const renderApp = (path = '/', lang: Lang = 'en') =>
   render(
     <MemoryRouter initialEntries={[path]}>
       <I18nProvider lang={lang}>
@@ -15,51 +44,180 @@ const renderApp = (lang: Lang = 'en', path = '/') =>
     </MemoryRouter>,
   );
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
+const option = (id: string, arr = 'NDLS', dep = 'NDLS') => ({
+  optionId: id, arriveStn: arr, departStn: dep, sameStation: arr === dep, mode: arr === dep ? 'walk' : 'metro', baseTransferMin: arr === dep ? 25 : 35,
+  leg1RunDate: '2026-12-18', leg2RunDate: '2026-12-19', schedArrChange: '2026-12-19T00:30:00Z', schedDepChange: '2026-12-19T02:30:00Z', schedSlackMin: 95,
 });
 
-const okFetch = () =>
-  vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true, version: 'dev', time: '2026-12-18T15:42:00Z' }), { status: 200 }));
+async function fillTrains() {
+  fireEvent.change(screen.getByLabelText('First train number'), { target: { value: '999 01' } });
+  expect(await screen.findByText('99901 · Test One')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Second train number'), { target: { value: '99902' } });
+  expect(await screen.findByText('99902 · Test Two')).toBeTruthy();
+}
 
-describe('Home', () => {
-  it('shows the service as OK with the IST check time', async () => {
-    vi.stubGlobal('fetch', okFetch());
+describe('setup', () => {
+  it('two numbers are enough: defaults fill the rest, then a trip is created and shown', async () => {
+    routes['POST /connections/preview'] = () => json({ options: [option('NDLS>NDLS')], warnings: [] });
+    routes['POST /trips'] = () => json({ tripId: 'TRIPaaaaaaaaaaaaaaaaa', ownerToken: 'tok_'.padEnd(32, 'x'), ownerUrl: '', familyUrl: '', trip: view('NOT_STARTED') }, 201);
     renderApp();
-    expect(await screen.findByText('Service OK · checked 9:12 pm')).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/Changing trains/);
+    await fillTrains();
+    expect((screen.getByLabelText('Where do you get on?') as HTMLSelectElement).value).toBe('LKO');
+    expect((screen.getByLabelText('Where do you get off?') as HTMLSelectElement).value).toBe('BPL');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Find my connection' }));
+    expect(await screen.findByRole('heading', { name: 'A few quick questions' })).toBeTruthy();
+    const body = JSON.parse(String(calls.find((c) => c.url.endsWith('/connections/preview'))!.init.body));
+    expect(body).toMatchObject({ leg1: { trainNo: '99901', boardStn: 'LKO' }, leg2: { trainNo: '99902', alightStn: 'BPL' } });
+
+    fireEvent.click(screen.getByLabelText('+15 min (luggage, kids)'));
+    fireEvent.click(screen.getByRole('button', { name: 'Start watching' }));
+    expect(await screen.findByRole('heading', { name: "Watching. Trains haven't started yet." })).toBeTruthy();
+
+    const create = calls.find((c) => c.url.endsWith('/trips'))!;
+    expect(JSON.parse(String(create.init.body))).toMatchObject({ optionId: 'NDLS>NDLS', extraBufferMin: 15, linkedPnr: 'UNSURE', ticketStatus2: 'CONFIRMED', lang: 'en' });
+    expect((create.init.headers as Record<string, string>)['idempotency-key']).toMatch(/^[A-Za-z0-9_-]{16,64}$/);
+    expect(localStorage.getItem('cnj:owner:TRIPaaaaaaaaaaaaaaaaa')).toMatch(/^tok_/);
   });
 
-  it('shows a plain error and retries when the service is down', async () => {
-    const f = vi.fn().mockRejectedValueOnce(new Error('offline'));
-    f.mockResolvedValue(new Response(JSON.stringify({ ok: true, version: 'dev', time: '2026-12-18T15:42:00Z' })));
-    vi.stubGlobal('fetch', f);
+  it('asks where to change when the trains meet at more than one place', async () => {
+    routes['POST /connections/preview'] = () => json({ options: [option('NDLS>NDLS'), option('NZM>NDLS', 'NZM', 'NDLS')], warnings: [] });
     renderApp();
-    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText(/Service OK/)).toBeTruthy();
-    expect(f).toHaveBeenCalledTimes(2);
+    await fillTrains();
+    fireEvent.click(screen.getByRole('button', { name: 'Find my connection' }));
+    expect(await screen.findByRole('heading', { name: 'Where do you change trains?' })).toBeTruthy();
+    expect(screen.getByText('About 35 min by metro (estimated)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Change at New Delhi \(NDLS\)/ }));
+    expect(await screen.findByRole('heading', { name: 'A few quick questions' })).toBeTruthy();
   });
 
-  it('switches to Hindi and sets the page language', async () => {
-    vi.stubGlobal('fetch', okFetch());
+  it('offers the next running date when the train does not run that day', async () => {
+    routes['POST /connections/preview'] = () => apiError(422, 'NOT_RUNNING_ON_DATE', 'x', { nextRunDate: '2026-12-21' });
     renderApp();
+    await fillTrains();
+    fireEvent.click(screen.getByRole('button', { name: 'Find my connection' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/Train 99901 doesn't leave Lucknow \(LKO\) on .*It next runs on Mon,\s21\sDec\./);
+    fireEvent.click(screen.getByRole('button', { name: /^Use Mon,\s21\sDec$/ }));
+    expect((screen.getByLabelText('Date you get on') as HTMLInputElement).value).toBe('2026-12-21');
+  });
+
+  it('catches a wrong number, the same train twice, and a short number', async () => {
+    routes['GET /trains/12345'] = () => apiError(404, 'TRAIN_NOT_FOUND');
+    renderApp();
+    fireEvent.change(screen.getByLabelText('First train number'), { target: { value: '12345' } });
+    expect(await screen.findByText("We couldn't find train 12345. Check the number on your ticket.")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('First train number'), { target: { value: '99901' } });
+    await screen.findByText('99901 · Test One');
+    fireEvent.change(screen.getByLabelText('Second train number'), { target: { value: '99901' } });
+    expect(screen.getByText('Both trains are the same. Enter your second train.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Find my connection' }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(screen.getByLabelText('Second train number'), { target: { value: '999' } });
+    fireEvent.blur(screen.getByLabelText('Second train number'));
+    expect(screen.getByText('Train numbers have 5 digits.')).toBeTruthy();
+  });
+
+  it('says plainly when train data is down, and retries', async () => {
+    let n = 0;
+    routes['GET /trains/99901'] = () => (n++ ? json(T1) : apiError(503, 'UPSTREAM_UNAVAILABLE'));
+    renderApp();
+    fireEvent.change(screen.getByLabelText('First train number'), { target: { value: '99901' } });
+    expect(await screen.findByText(/We can't reach train data right now/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('99901 · Test One')).toBeTruthy();
+  });
+});
+
+describe('trip page', () => {
+  const ID = 'TRIPaaaaaaaaaaaaaaaaa';
+
+  it('moves the owner key out of the address and sends it with requests', async () => {
+    routes[`GET /trips/${ID}`] = () => json(view('ON_TRACK'));
+    window.history.replaceState(null, '', `/t/${ID}#k=${'k'.repeat(32)}`);
+    renderApp(`/t/${ID}`);
+    expect(await screen.findByRole('heading', { name: 'On track' })).toBeTruthy();
+    expect(window.location.hash).toBe('');
+    expect(localStorage.getItem(`cnj:owner:${ID}`)).toBe('k'.repeat(32));
+    expect((calls[0]!.init.headers as Record<string, string>)['x-owner-token']).toBe('k'.repeat(32));
+    expect(screen.getByText('Updated just now · Source: RailRadar', { exact: false })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Check 99901 on NTES' }).getAttribute('href')).toBe('https://enquiry.indianrail.gov.in/mntes/');
+    expect(screen.getByText('Type 99901 in the search box.')).toBeTruthy();
+  });
+
+  it('family view: read-only banner, final arrival, no controls', async () => {
+    routes[`GET /trips/${ID}`] = () => json(view('TIGHT', { isOwner: false }));
+    renderApp(`/t/${ID}`);
+    expect(await screen.findByText('Shared trip · read-only')).toBeTruthy();
+    expect(screen.getByText(/Expected at Bhopal \(BPL\): 3:00 pm/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Stop watching' })).toBeNull();
+  });
+
+  it('flags old data', async () => {
+    const v = view('ON_TRACK');
+    routes[`GET /trips/${ID}`] = () => json({ ...v, status: { ...v.status, stale: true, dataAsOf: new Date(Date.now() - 42 * 60_000).toISOString() } });
+    renderApp(`/t/${ID}`);
+    expect(await screen.findByText("Data is 42 min old. We'll keep trying.")).toBeTruthy();
+  });
+
+  it('shows the ended page for a deleted trip and forgets it', async () => {
+    localStorage.setItem(`cnj:owner:${ID}`, 'k'.repeat(32));
+    routes[`GET /trips/${ID}`] = () => apiError(404, 'TRIP_NOT_FOUND');
+    renderApp(`/t/${ID}`);
+    expect(await screen.findByRole('heading', { name: 'This trip has ended or was deleted.' })).toBeTruthy();
+    expect(localStorage.getItem(`cnj:owner:${ID}`)).toBeNull();
+  });
+
+  it('Stop watching goes home with Undo; Undo keeps the trip and sends no delete', async () => {
+    localStorage.setItem(`cnj:owner:${ID}`, 'k'.repeat(32));
+    routes[`GET /trips/${ID}`] = () => json(view('ON_TRACK'));
+    renderApp(`/t/${ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop watching' }));
+    expect(await screen.findByText('Trip deleted.')).toBeTruthy();
+    expect(screen.queryByText('Your trips on this phone')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Your trips on this phone')).toBeTruthy();
+    expect(calls.some((c) => c.init.method === 'DELETE')).toBe(false);
+  });
+
+  it('a delete left pending (tab closed during Undo) is sent on the next visit', async () => {
+    localStorage.setItem(`cnj:owner:${ID}`, 'k'.repeat(32));
+    localStorage.setItem(`cnj:del:${ID}`, '1');
+    routes[`DELETE /trips/${ID}`] = () => new Response(null, { status: 204 });
+    renderApp('/');
+    await waitFor(() => expect(localStorage.getItem(`cnj:owner:${ID}`)).toBeNull());
+    expect(calls.find((c) => c.init.method === 'DELETE')).toBeTruthy();
+  });
+});
+
+describe('home', () => {
+  it('lists trips saved on this phone with their last status', () => {
+    localStorage.setItem('cnj:owner:TRIPaaaaaaaaaaaaaaaaa', 'k'.repeat(32));
+    localStorage.setItem('cnj:view:TRIPaaaaaaaaaaaaaaaaa', JSON.stringify({ ...view('AT_RISK'), legs: view().legs.map((l, i) => (i ? { ...l, etaFinal: new Date(Date.now() + 3600e3).toISOString() } : l)) }));
+    renderApp('/');
+    const link = screen.getByRole('link', { name: /99901 → 99902/ });
+    expect(link.getAttribute('href')).toBe('/t/TRIPaaaaaaaaaaaaaaaaa');
+    expect(link.textContent).toContain('At risk');
+  });
+
+  it('switches to Hindi and sets the page language', () => {
+    renderApp('/');
     fireEvent.click(screen.getByRole('button', { name: 'हिन्दी' }));
     expect(document.documentElement.lang).toBe('hi');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/ट्रेन/);
-    expect(screen.getByRole('button', { name: 'हिन्दी' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByLabelText('पहली ट्रेन का नंबर')).toBeTruthy();
   });
 
   it('unknown paths show the not-found page with a way home', () => {
-    vi.stubGlobal('fetch', okFetch());
-    renderApp('en', '/nowhere');
+    renderApp('/nowhere');
     expect(screen.getByRole('link', { name: 'Go to the start' })).toBeTruthy();
   });
 });
 
 describe('formatTime', () => {
   it('formats IST in 12-hour time across midnight', () => {
-    expect(formatTime('2026-12-18T19:45:00Z', 'en')).toBe('1:15 am');
+    expect(formatTime('2026-12-18T19:45:00Z', 'en')).toBe('1:15\u00a0am');
     expect(formatTime('2026-12-18T02:10:00Z', 'hi')).toMatch(/7:40/);
   });
 });

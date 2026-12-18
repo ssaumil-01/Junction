@@ -199,11 +199,14 @@ a {
   border-left: 6px solid currentColor;
 }
 .status .icon {
-  grid-row: span 2;
-  font-size: 2rem;
-  line-height: 1;
+  font-size: 1.75rem;
+  line-height: 1.2;
 }
-.status h2 {
+/* The sentence takes the full width under icon + headline, so it stays short on a 360 px phone. */
+.status p {
+  grid-column: 1 / -1;
+}
+.status h1 {
   font-size: var(--text-xl);
 }
 .status p {
@@ -291,4 +294,430 @@ a {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* ---------- 2.12 screens ---------- */
+
+/* Phones with gesture bars and notches: keep content and the toast clear of them. */
+.page {
+  padding-left: max(var(--s4), env(safe-area-inset-left));
+  padding-right: max(var(--s4), env(safe-area-inset-right));
+  padding-bottom: max(var(--s7), calc(env(safe-area-inset-bottom) + var(--s7)));
+}
+
+/* Numbers line up when they change (times, train numbers). */
+.num,
+.timeline,
+.meta,
+.status p {
+  font-variant-numeric: tabular-nums;
+}
+p {
+  text-wrap: pretty;
+}
+
+.hero {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Header back control: same size as the brand, a full tap target. */
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--tap);
+  margin-left: calc(-1 * var(--s3));
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  cursor: pointer;
+}
+.back span {
+  font-size: 1.6em;
+  line-height: 1;
+  margin-top: -0.12em;
+}
+
+/* Setup form: each step is a card; its legend is the step title. */
+.setup {
+  display: grid;
+  gap: var(--s5);
+}
+fieldset {
+  margin: 0;
+  min-width: 0;
+  border: 0;
+}
+fieldset.card {
+  display: grid;
+  gap: var(--s5);
+  padding: var(--s5);
+  border: 1px solid var(--hairline);
+  box-shadow: none;
+}
+legend {
+  float: left; /* lets the legend sit inside the grid like a heading */
+  width: 100%;
+  padding: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  line-height: var(--leading-tight);
+}
+.field select {
+  appearance: none;
+  font-size: var(--text-md); /* long station names must fit at 360 px */
+  padding-left: var(--s3);
+  padding-right: var(--s6);
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+  background-position: right 1.25rem center, right 0.875rem center;
+  background-size: 0.375rem 0.375rem;
+  background-repeat: no-repeat;
+}
+.field input[aria-invalid='true'],
+.field select[aria-invalid='true'] {
+  border-color: var(--risk-ink);
+}
+.field .found {
+  color: var(--ok-ink);
+  font-weight: 650;
+}
+.field p:empty {
+  display: none;
+}
+.field .error .link {
+  margin-left: var(--s2);
+}
+
+/* Text-style button with a full-height tap area. */
+.link {
+  min-height: 2.75rem;
+  padding: 0 var(--s1);
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.alert {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4);
+  border-radius: var(--radius);
+  background: var(--risk-bg);
+  color: var(--risk-ink);
+  font-weight: 600;
+}
+.alert:focus-visible {
+  outline-offset: 2px;
+}
+
+.banner {
+  padding: var(--s3) var(--s4);
+  border-radius: var(--radius);
+  background: var(--idle-bg);
+  color: var(--idle-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.banner[data-tone='tight'] {
+  background: var(--tight-bg);
+  color: var(--tight-ink);
+}
+
+/* Change-point cards (S2): the whole card is the button. */
+.choices,
+.my-trips ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--s3);
+}
+.choice {
+  display: grid;
+  gap: var(--s1);
+  width: 100%;
+  padding: var(--s4) var(--s5);
+  border: 2px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease);
+}
+.choice strong {
+  font-size: var(--text-lg);
+  line-height: var(--leading-tight);
+}
+.choice[aria-pressed='true'],
+.choice:hover {
+  border-color: var(--primary);
+  background: var(--surface);
+}
+.hint {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* Option chips (S3): real radio buttons, drawn as large pills. */
+.chips {
+  display: grid;
+  gap: var(--s3);
+  padding: 0;
+}
+.chips legend {
+  font-size: var(--text-md);
+  font-weight: 650;
+  line-height: var(--leading);
+}
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.chip {
+  position: relative;
+}
+.chip input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.chip span {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 var(--s4);
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  font-weight: 600;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.chip input:checked + span {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.chip input:checked + span::before {
+  content: '✓';
+  margin-right: var(--s2);
+}
+.chip input:focus-visible + span {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* Status page */
+.final-eta {
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+
+/* Timeline: train 1 → change → train 2. The stage happening now is drawn larger; a rail joins the stages. */
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+}
+.tl-row {
+  position: relative;
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s4) var(--s4) var(--s4) var(--s6);
+  border-radius: var(--radius-lg);
+  transition: background var(--fast) var(--ease);
+}
+.tl-row::before {
+  content: '';
+  position: absolute;
+  left: 0.875rem;
+  top: 1.45rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 3px solid var(--primary);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.tl-row::after {
+  content: '';
+  position: absolute;
+  left: calc(0.875rem + 0.375rem - 1.5px);
+  top: calc(1.45rem + 0.75rem);
+  bottom: calc(-1.45rem);
+  width: 3px;
+  background: var(--hairline);
+}
+.tl-row:last-child::after {
+  display: none;
+}
+.tl-row[data-kind='change']::before {
+  border-style: dashed;
+}
+.tl-row h2 {
+  font-size: var(--text-md);
+}
+.tl-row .tl-main {
+  font-weight: 600;
+}
+.tl-row .tl-sub {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.tl-row .late {
+  color: var(--risk-ink);
+}
+.tl-row[data-active] {
+  background: var(--surface);
+}
+.tl-row[data-active]::before {
+  background: var(--primary);
+}
+.tl-row[data-active] h2 {
+  font-size: var(--text-lg);
+}
+.tl-row[data-active] .tl-main {
+  font-size: var(--text-lg);
+}
+.tl-ntes {
+  display: grid;
+  justify-items: start;
+  gap: var(--s1);
+  margin-top: var(--s2);
+}
+.btn-small {
+  min-height: 2.75rem;
+  padding: 0 var(--s4);
+  font-size: var(--text-sm);
+}
+.owner {
+  padding-top: var(--s4);
+  border-top: 1px solid var(--hairline);
+}
+.btn-quiet {
+  width: 100%;
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+/* Trips on this phone */
+.my-trips {
+  display: grid;
+  gap: var(--s3);
+}
+.trip-link {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s3);
+  align-items: start;
+  min-height: var(--tap);
+  padding: var(--s4);
+  border-radius: var(--radius-lg);
+  border-left: 6px solid currentColor;
+  color: var(--idle-ink);
+  background: var(--idle-bg);
+  text-decoration: none;
+}
+.trip-link[data-tone='ok'] { color: var(--ok-ink); background: var(--ok-bg); }
+.trip-link[data-tone='tight'] { color: var(--tight-ink); background: var(--tight-bg); }
+.trip-link[data-tone='risk'] { color: var(--risk-ink); background: var(--risk-bg); }
+.trip-icon {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+.trip-text {
+  display: grid;
+  color: var(--ink);
+}
+.trip-text strong {
+  font-size: var(--text-lg);
+}
+
+/* Toast: above the gesture bar, one action. */
+.toast-slot {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: max(var(--s4), env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: center;
+  padding: 0 var(--s4);
+  pointer-events: none;
+  z-index: 10;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  width: min(100%, var(--page-max));
+  min-height: var(--tap-main);
+  padding: var(--s2) var(--s2) var(--s2) var(--s5);
+  border-radius: var(--radius-lg);
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+  animation: toast-in var(--fast) var(--ease);
+}
+.toast span {
+  flex: 1;
+}
+.toast-action {
+  min-height: var(--tap);
+  padding: 0 var(--s4);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: #9cc3ff; /* 8.9:1 on --ink */
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+@keyframes toast-in {
+  from { transform: translateY(0.5rem); opacity: 0; }
+}
+
+/* Skeleton while a trip loads for the first time. */
+.skeleton {
+  display: grid;
+  gap: var(--s4);
+}
+.sk {
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  animation: sk 1.4s ease-in-out infinite alternate;
+}
+.sk-card { height: 7.5rem; }
+.sk-line { height: 1.25rem; width: 60%; }
+.sk-block { height: 14rem; }
+@keyframes sk {
+  to { opacity: 0.55; }
+}
+
+/* Softer corners where the browser supports them; plain rounded corners elsewhere. */
+@supports (corner-shape: squircle) {
+  .card, .status, .choice, .trip-link, .toast, .tl-row, .alert {
+    corner-shape: squircle;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast, .sk { animation: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
