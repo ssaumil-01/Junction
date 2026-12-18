@@ -98,7 +98,7 @@ export class Db implements RateLimitStore {
   ) {}
 
   /** AP1: trip + 2 links + 2 watch upserts + active-trip cap, all or nothing. */
-  async createTrip(trip: TripItem, watches: [WatchSeed, WatchSeed], maxActive: number): Promise<void> {
+  async createTrip(trip: TripItem, watches: [WatchSeed, WatchSeed], maxActive: number): Promise<'CREATED' | 'EXISTS'> {
     const set = trip.replay?.set;
     const items: TxItem[] = [
       { Put: { TableName: this.table, Item: { PK: tripPk(trip.tripId), SK: 'META', type: 'Trip', ...trip }, ConditionExpression: 'attribute_not_exists(PK)' } },
@@ -135,8 +135,11 @@ export class Db implements RateLimitStore {
     ];
     try {
       await this.doc.send(new TransactWriteCommand({ TransactItems: items }));
+      return 'CREATED';
     } catch (e) {
       const reasons = (e as { CancellationReasons?: { Code?: string }[] }).CancellationReasons;
+      // Same tripId already stored: an idempotent retry of the same create.
+      if (reasons?.[0]?.Code === 'ConditionalCheckFailed') return 'EXISTS';
       if (reasons?.at(-1)?.Code === 'ConditionalCheckFailed') throw new ApiError('CAPACITY_REACHED');
       throw e;
     }

@@ -13,7 +13,7 @@ export interface Secrets {
 /** What handlers need; tests pass fakes. */
 export interface Deps {
   clock: Clock;
-  db: Pick<Db, 'getCache' | 'putCache' | 'hitRateLimit'>;
+  db: Pick<Db, 'getCache' | 'putCache' | 'hitRateLimit' | 'createTrip' | 'getTrip' | 'deleteTrip' | 'listPush' | 'getEmail'>;
   provider: TrainDataProvider;
   salt: () => Promise<string>;
 }

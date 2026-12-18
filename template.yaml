@@ -29,6 +29,8 @@ Globals:
         ALLOWED_ORIGINS: !Join [',', !Ref AllowedOrigins]
         APP_VERSION: !Ref AppVersion
         QUOTA_MONTHLY: '30000'
+        MAX_ACTIVE_TRIPS: '300'
+        PUBLIC_APP_URL: !Select [0, !Ref AllowedOrigins]
         NODE_OPTIONS: --enable-source-maps
 
 Resources:
@@ -61,7 +63,7 @@ Resources:
       CorsConfiguration:
         AllowOrigins: !Ref AllowedOrigins
         AllowMethods: [GET, POST, DELETE, OPTIONS]
-        AllowHeaders: [content-type, x-owner-token]
+        AllowHeaders: [content-type, x-owner-token, idempotency-key]
         MaxAge: 600
       DefaultRouteSettings:
         ThrottlingBurstLimit: 50

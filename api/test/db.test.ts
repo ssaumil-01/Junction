@@ -52,6 +52,15 @@ describe('createTrip (AP1)', () => {
     ddb.on(TransactWriteCommand).rejects(e);
     await expect(db.createTrip(trip(), seeds, 300)).rejects.toMatchObject({ code: 'CAPACITY_REACHED', status: 503 });
   });
+
+  it('reports EXISTS when the trip id is already stored (idempotent retry)', async () => {
+    const e = Object.assign(new Error('cancelled'), {
+      name: 'TransactionCanceledException',
+      CancellationReasons: [{ Code: 'ConditionalCheckFailed' }, { Code: 'None' }, { Code: 'None' }, { Code: 'None' }, { Code: 'None' }, { Code: 'None' }],
+    });
+    ddb.on(TransactWriteCommand).rejects(e);
+    expect(await db.createTrip(trip(), seeds, 300)).toBe('EXISTS');
+  });
 });
 
 describe('reads filter expired items', () => {

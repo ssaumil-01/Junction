@@ -3,6 +3,8 @@ import { ApiError } from '../lib/errors';
 import { liveDeps, type Deps } from '../lib/context';
 import { checkRateLimit, ipHash, type Bucket } from '../lib/ratelimit';
 import { previewConnection, type PreviewRequest } from '../core/preview';
+import { buildTrip, tripView, type TripChoices } from '../core/trip';
+import { derivedId, hashToken, IDEMPOTENCY_KEY, newOwnerToken, newTripId, TRIP_ID, tokenMatches } from '../lib/tokens';
 import { UpstreamError, type TrainSchedule } from '../providers/types';
 
 type Result = APIGatewayProxyStructuredResultV2;
@@ -51,15 +53,85 @@ function field(obj: unknown, key: string, re: RegExp, path: string): string {
   return v;
 }
 
-async function preview(event: APIGatewayProxyEventV2, d: Deps) {
-  const b = readBody(event);
-  const req: PreviewRequest = {
+function previewRequest(b: Record<string, unknown>): PreviewRequest {
+  return {
     leg1: { trainNo: field(b.leg1, 'trainNo', TRAIN_NO, 'leg1.trainNo'), boardStn: field(b.leg1, 'boardStn', STATION, 'leg1.boardStn'), boardDate: field(b.leg1, 'boardDate', DATE, 'leg1.boardDate') },
     leg2: { trainNo: field(b.leg2, 'trainNo', TRAIN_NO, 'leg2.trainNo'), alightStn: field(b.leg2, 'alightStn', STATION, 'leg2.alightStn') },
   };
+}
+
+async function preview(event: APIGatewayProxyEventV2, d: Deps) {
+  const req = previewRequest(readBody(event));
   await limitIp(event, d, 'trains');
   const [t1, t2] = await Promise.all([schedule(req.leg1.trainNo, d), schedule(req.leg2.trainNo, d)]);
   return previewConnection(req, t1, t2);
+}
+
+function choice<T>(b: Record<string, unknown>, key: string, allowed: readonly T[], fallback: T): T {
+  const v = b[key] ?? fallback;
+  if (!allowed.includes(v as T)) throw new ApiError('VALIDATION', undefined, undefined, { field: key });
+  return v as T;
+}
+
+const appUrl = () => process.env.PUBLIC_APP_URL ?? 'http://localhost:5173';
+
+/** POST /trips (BACKEND_SCHEMA §3.6). The server re-runs the preview; client times are never trusted. */
+async function createTrip(event: APIGatewayProxyEventV2, d: Deps): Promise<Result> {
+  const b = readBody(event);
+  const req = previewRequest(b);
+  const optionId = typeof b.optionId === 'string' ? b.optionId : '';
+  const choices: TripChoices = {
+    extraBufferMin: choice(b, 'extraBufferMin', [0, 15, 30] as const, 0),
+    linkedPnr: choice(b, 'linkedPnr', ['YES', 'NO', 'UNSURE'] as const, 'UNSURE'),
+    ticketStatus2: choice(b, 'ticketStatus2', ['CONFIRMED', 'RAC_WL', 'UNSURE'] as const, 'CONFIRMED'),
+    lang: choice(b, 'lang', ['en', 'hi'] as const, 'en'),
+  };
+  const idemKey = event.headers?.['idempotency-key'];
+  if (idemKey !== undefined && !IDEMPOTENCY_KEY.test(idemKey)) throw new ApiError('VALIDATION', undefined, undefined, { field: 'Idempotency-Key' });
+  await limitIp(event, d, 'trips');
+  const [t1, t2] = await Promise.all([schedule(req.leg1.trainNo, d), schedule(req.leg2.trainNo, d)]);
+  const option = previewConnection(req, t1, t2).options.find((o) => o.optionId === optionId);
+  if (!option) throw new ApiError('VALIDATION', 'Please choose where you change trains again.', undefined, { field: 'optionId' });
+
+  // With an Idempotency-Key, a retried create gets the same trip and token back (nothing extra stored).
+  const salt = idemKey ? await d.salt() : '';
+  const tripId = idemKey ? derivedId(salt, 'trip', idemKey, 21) : newTripId();
+  const ownerToken = idemKey ? derivedId(salt, 'owner', idemKey, 32) : newOwnerToken();
+  const now = d.clock.now();
+  const built = buildTrip({ req, option, t1, t2, choices, tripId, ownerTokenHash: hashToken(ownerToken), now });
+  const result = await d.db.createTrip(built.trip, built.watches, Number(process.env.MAX_ACTIVE_TRIPS ?? 300));
+  const trip = result === 'EXISTS' ? await d.db.getTrip(tripId, now) : built.trip;
+  if (!trip) throw new ApiError('TRIP_NOT_FOUND');
+  return json(result === 'EXISTS' ? 200 : 201, {
+    tripId,
+    ownerToken,
+    ownerUrl: `${appUrl()}/t/${tripId}#k=${ownerToken}`,
+    familyUrl: `${appUrl()}/t/${tripId}`,
+    trip: tripView(trip, { isOwner: true, now, alerts: { push: false, email: false } }),
+  });
+}
+
+/** A live trip, and whether the caller holds its owner token. */
+async function loadTrip(id: string, event: APIGatewayProxyEventV2, d: Deps) {
+  if (!TRIP_ID.test(id)) throw new ApiError('TRIP_NOT_FOUND');
+  const trip = await d.db.getTrip(id, d.clock.now());
+  if (!trip) throw new ApiError('TRIP_NOT_FOUND');
+  return { trip, isOwner: tokenMatches(event.headers?.['x-owner-token'], trip.ownerTokenHash) };
+}
+
+async function getTripView(id: string, event: APIGatewayProxyEventV2, d: Deps) {
+  const { trip, isOwner } = await loadTrip(id, event, d);
+  const now = d.clock.now();
+  if (!isOwner) return tripView(trip, { isOwner, now });
+  const [push, email] = await Promise.all([d.db.listPush(id), d.db.getEmail(id, now)]);
+  return tripView(trip, { isOwner, now, alerts: { push: push.length > 0, email: !!email } });
+}
+
+async function deleteTrip(id: string, event: APIGatewayProxyEventV2, d: Deps): Promise<Result> {
+  const { trip, isOwner } = await loadTrip(id, event, d);
+  if (!isOwner) throw new ApiError('UNAUTHORIZED');
+  await d.db.deleteTrip(trip);
+  return { statusCode: 204 };
 }
 
 async function getTrain(trainNo: string, event: APIGatewayProxyEventV2, d: Deps): Promise<TrainSchedule> {
@@ -90,6 +162,10 @@ export async function route(event: APIGatewayProxyEventV2, d: Deps): Promise<Res
     const train = method === 'GET' ? /^\/trains\/([^/]+)$/.exec(path) : null;
     if (train) return json(200, await getTrain(decodeURIComponent(train[1]!), event, d));
     if (method === 'POST' && path === '/connections/preview') return json(200, await preview(event, d));
+    if (method === 'POST' && path === '/trips') return await createTrip(event, d);
+    const trip = /^\/trips\/([^/]+)$/.exec(path);
+    if (trip && method === 'GET') return json(200, await getTripView(trip[1]!, event, d));
+    if (trip && method === 'DELETE') return await deleteTrip(trip[1]!, event, d);
     throw new ApiError('NOT_FOUND');
   } catch (err) {
     const e = err instanceof ApiError ? err : new ApiError('INTERNAL');

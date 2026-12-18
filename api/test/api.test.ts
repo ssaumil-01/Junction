@@ -3,6 +3,7 @@ import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { route } from '../src/handlers/api';
 import { fixedClock, type Clock } from '../src/lib/clock';
 import type { Deps } from '../src/lib/context';
+import type { TripItem } from '../src/lib/db';
 import { FakeProvider } from '../src/providers/fake';
 import { UpstreamError, type TrainDataProvider, type TrainSchedule } from '../src/providers/types';
 
@@ -21,6 +22,7 @@ const schedule: TrainSchedule = {
 
 function deps(over: { provider?: TrainDataProvider; clock?: Clock; rlCount?: number } = {}) {
   const cache = new Map<string, unknown>();
+  const trips = new Map<string, TripItem>();
   const puts: unknown[][] = [];
   const rlKeys: string[] = [];
   const d: Deps = {
@@ -40,9 +42,26 @@ function deps(over: { provider?: TrainDataProvider; clock?: Clock; rlCount?: num
         rlKeys.push(key);
         return over.rlCount ?? 1;
       },
+      async createTrip(trip) {
+        if (trips.has(trip.tripId)) return 'EXISTS';
+        trips.set(trip.tripId, trip);
+        return 'CREATED';
+      },
+      async getTrip(id) {
+        return trips.get(id);
+      },
+      async deleteTrip(trip) {
+        trips.delete(trip.tripId);
+      },
+      async listPush() {
+        return [];
+      },
+      async getEmail() {
+        return undefined;
+      },
     },
   };
-  return { d, puts, rlKeys };
+  return { d, puts, rlKeys, trips };
 }
 
 describe('api router', () => {
@@ -155,5 +174,72 @@ describe('POST /connections/preview', () => {
     const res = await route(post({ ...ok, leg2: { trainNo: '11111', alightStn: 'GKP' } }), deps({ provider: provider() }).d);
     expect(res.statusCode).toBe(404);
     expect(body(res).error.message).toBe("We couldn't find train 11111.");
+  });
+});
+
+describe('trips', () => {
+  const t2: TrainSchedule = {
+    trainNo: '99932', trainName: 'Test Two', runDays: ['SUN'],
+    stops: [
+      { code: 'LKO', name: 'Lucknow', day: 1, arr: null, dep: '09:00', distanceKm: 0 },
+      { code: 'GKP', name: 'Gorakhpur', day: 1, arr: '14:00', dep: null, distanceKm: 270 },
+    ],
+  };
+  const setup = () => deps({ provider: new FakeProvider({ schedules: { '99931': schedule, '99932': t2 } }, clock) });
+  const ev = (method: string, path: string, b?: unknown, headers: Record<string, string> = {}) =>
+    ({ ...req(method, path), headers, body: b === undefined ? undefined : JSON.stringify(b) }) as unknown as APIGatewayProxyEventV2;
+  const create = { leg1: { trainNo: '99931', boardStn: 'NDLS', boardDate: '2026-12-19' }, leg2: { trainNo: '99932', alightStn: 'GKP' }, optionId: 'LKO>LKO', extraBufferMin: 15 };
+
+  it('creates a trip with owner and family links, storing only the token hash', async () => {
+    const { d, trips } = setup();
+    const res = await route(ev('POST', '/trips', create), d);
+    expect(res.statusCode).toBe(201);
+    const r = body(res);
+    expect(r.tripId).toMatch(/^[A-Za-z0-9_-]{21}$/);
+    expect(r.ownerToken).toMatch(/^[A-Za-z0-9_-]{32}$/);
+    expect(r.ownerUrl).toBe(`http://localhost:5173/t/${r.tripId}#k=${r.ownerToken}`);
+    expect(r.familyUrl).toBe(`http://localhost:5173/t/${r.tripId}`);
+    expect(r.trip).toMatchObject({ isOwner: true, owner: { extraBufferMin: 15, linkedPnr: 'UNSURE', ticketStatus2: 'CONFIRMED' } });
+    expect(JSON.stringify([...trips.values()])).not.toContain(r.ownerToken);
+  });
+
+  it('returns the same trip and token when retried with the same Idempotency-Key', async () => {
+    const { d, trips } = setup();
+    const h = { 'idempotency-key': 'k3y-abcdefghijklmnop' };
+    const a = body(await route(ev('POST', '/trips', create, h), d));
+    const res = await route(ev('POST', '/trips', create, h), d);
+    expect(res.statusCode).toBe(200);
+    expect(body(res)).toMatchObject({ tripId: a.tripId, ownerToken: a.ownerToken });
+    expect(trips.size).toBe(1);
+  });
+
+  it('rejects an option the server does not find', async () => {
+    const res = await route(ev('POST', '/trips', { ...create, optionId: 'NDLS>NDLS' }), setup().d);
+    expect(body(res).error).toMatchObject({ code: 'VALIDATION', details: { field: 'optionId' } });
+  });
+
+  it('rejects a bad choice', async () => {
+    const res = await route(ev('POST', '/trips', { ...create, extraBufferMin: 20 }), setup().d);
+    expect(body(res).error).toMatchObject({ code: 'VALIDATION', details: { field: 'extraBufferMin' } });
+  });
+
+  it('shows owner fields only with the right token, and deletes only for the owner', async () => {
+    const { d } = setup();
+    const { tripId, ownerToken } = body(await route(ev('POST', '/trips', create), d));
+    const family = body(await route(ev('GET', `/trips/${tripId}`), d));
+    expect(family.isOwner).toBe(false);
+    expect(family.owner).toBeUndefined();
+    const owner = body(await route(ev('GET', `/trips/${tripId}`, undefined, { 'x-owner-token': ownerToken }), d));
+    expect(owner.owner.alerts).toEqual({ push: false, email: false });
+
+    const denied = await route(ev('DELETE', `/trips/${tripId}`, undefined, { 'x-owner-token': 'x'.repeat(32) }), d);
+    expect(body(denied).error.code).toBe('UNAUTHORIZED');
+    const del = await route(ev('DELETE', `/trips/${tripId}`, undefined, { 'x-owner-token': ownerToken }), d);
+    expect(del.statusCode).toBe(204);
+    expect(body(await route(ev('GET', `/trips/${tripId}`), d)).error.code).toBe('TRIP_NOT_FOUND');
+  });
+
+  it('answers TRIP_NOT_FOUND for a malformed id', async () => {
+    expect((await route(ev('GET', '/trips/abc'), setup().d)).statusCode).toBe(404);
   });
 });
