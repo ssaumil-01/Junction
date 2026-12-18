@@ -1,0 +1,294 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: var(--text-md);
+  line-height: var(--leading);
+}
+
+/* Devanagari needs more room above and below for matras and a lighter heading weight. */
+html:lang(hi) body {
+  font-family: var(--font-hi);
+  line-height: 1.65;
+}
+html:lang(hi) :is(h1, h2, h3) {
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: var(--leading-tight);
+  font-weight: 650;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--text-xl);
+}
+h2 {
+  font-size: var(--text-lg);
+}
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--primary);
+  text-underline-offset: 0.18em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.page {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: var(--s4) var(--s4) var(--s7);
+  display: grid;
+  gap: var(--s5);
+}
+
+.stack {
+  display: grid;
+  gap: var(--s5);
+}
+
+/* Header: name left, language switch right, always visible. */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+.brand {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+.lang {
+  display: inline-flex;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  padding: 2px;
+}
+.lang button {
+  min-width: var(--tap);
+  min-height: 2.75rem;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.lang button[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-height: var(--tap);
+  padding: 0 var(--s5);
+  border: 2px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--primary);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), transform var(--fast) var(--ease);
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn-main {
+  width: 100%;
+  min-height: var(--tap-main);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: var(--text-lg);
+}
+.btn-main:hover {
+  background: var(--primary-press);
+}
+.btn:disabled {
+  border-color: var(--hairline);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+/* Fields: label always visible above the box. */
+.field {
+  display: grid;
+  gap: var(--s2);
+}
+.field label {
+  font-weight: 600;
+}
+.field input,
+.field select {
+  min-height: var(--tap-main);
+  width: 100%;
+  padding: 0 var(--s4);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-lg);
+}
+.field input:focus-visible,
+.field select:focus-visible {
+  outline-offset: 0;
+  border-color: var(--focus);
+}
+.field .hint {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.field .error {
+  color: var(--risk-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* Cards */
+.card {
+  padding: var(--s5);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+
+/* Status card: icon + headline + one plain sentence. Colour is a second signal only. */
+.status {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s1) var(--s4);
+  align-items: start;
+  padding: var(--s5);
+  border-radius: var(--radius-lg);
+  border-left: 6px solid currentColor;
+}
+.status .icon {
+  grid-row: span 2;
+  font-size: 2rem;
+  line-height: 1;
+}
+.status h2 {
+  font-size: var(--text-xl);
+}
+.status p {
+  color: var(--ink);
+}
+.status[data-tone='ok'] {
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+.status[data-tone='tight'] {
+  background: var(--tight-bg);
+  color: var(--tight-ink);
+}
+.status[data-tone='risk'] {
+  background: var(--risk-bg);
+  color: var(--risk-ink);
+}
+.status[data-tone='idle'] {
+  background: var(--idle-bg);
+  color: var(--idle-ink);
+}
+
+/* Small trust line: source, freshness, service health. */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+.dot[data-tone='ok'] {
+  background: var(--ok-ink);
+}
+.dot[data-tone='risk'] {
+  background: var(--risk-ink);
+}
+
+/* Three plain steps, numbered by the list itself. */
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  display: grid;
+  gap: var(--s4);
+}
+.steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 2.25rem 1fr;
+  gap: var(--s3);
+  align-items: start;
+}
+.steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.footer {
+  padding-top: var(--s5);
+  border-top: 1px solid var(--hairline);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

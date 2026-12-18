@@ -1,9 +1,18 @@
 {
   "name": "junction",
   "private": true,
-  "workspaces": ["api"],
-  "engines": { "node": ">=22" },
+  "workspaces": [
+    "api",
+    "web"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build:sam": "sam validate --lint && sam build"
+  },
+  "overrides": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
   }
 }

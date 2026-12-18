@@ -1,0 +1,69 @@
+/* Junction design tokens. Every text/background pair below is checked at >= 4.5:1 (most >= 7:1). */
+@font-face {
+  font-family: 'Public Sans';
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/public-sans.woff2') format('woff2');
+}
+
+:root {
+  /* Base */
+  --paper: #ffffff;
+  --surface: #f3f5f8;
+  --ink: #15181d; /* 17.8:1 on paper */
+  --muted: #4a5160; /* 8.0:1 on paper, 7.3:1 on surface */
+  --line: #6b7280; /* 4.8:1, for input borders */
+  --hairline: #d5d9e0; /* decorative dividers only */
+  --primary: #14407a; /* white on it 10.3:1 */
+  --primary-press: #0e2f5c;
+  --on-primary: #ffffff;
+  --focus: #14407a;
+
+  /* Status: background + text (+ mark for icons/borders on paper). Meaning is always also in words and icon. */
+  --ok-bg: #e2f3e7;
+  --ok-ink: #0a5c2a; /* 7.1:1 on ok-bg */
+  --tight-bg: #fff0c7;
+  --tight-ink: #6b4100; /* 7.8:1 on tight-bg */
+  --tight-mark: #8a5600;
+  --risk-bg: #fde3df;
+  --risk-ink: #9c1409; /* 6.8:1 on risk-bg */
+  --idle-bg: #e9ecf0;
+  --idle-ink: #363c48; /* 9.3:1 on idle-bg */
+
+  /* Type: body 18px for older eyes; never below 16px. */
+  --font: 'Public Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-hi: 'Noto Sans Devanagari', 'Nirmala UI', 'Mangal', system-ui, sans-serif;
+  --text-sm: 1rem;
+  --text-md: 1.125rem;
+  --text-lg: 1.375rem;
+  --text-xl: 1.75rem;
+  --text-2xl: 2.125rem;
+  --leading: 1.5;
+  --leading-tight: 1.2;
+
+  /* Space */
+  --s1: 0.25rem;
+  --s2: 0.5rem;
+  --s3: 0.75rem;
+  --s4: 1rem;
+  --s5: 1.5rem;
+  --s6: 2rem;
+  --s7: 3rem;
+
+  /* Shape and size */
+  --radius: 0.625rem;
+  --radius-lg: 1rem;
+  --tap: 3rem; /* 48px, above the 44px minimum */
+  --tap-main: 3.5rem; /* the one main action */
+  --page-max: 36rem;
+  --shadow: 0 1px 2px rgb(21 24 29 / 0.08), 0 4px 16px rgb(21 24 29 / 0.06);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fast: 160ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fast: 0ms;
+  }
+}

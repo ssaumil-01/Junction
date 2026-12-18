@@ -11,3 +11,4 @@ docs/
 .claude/
 # raw upstream recordings (RailRadar terms: no bulk redistribution)
 fixtures/recordings/
+.taste-skill/

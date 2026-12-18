@@ -1,0 +1,16 @@
+{
+  "app_name": "Junction",
+  "lang_label": "Language",
+  "hero": "Changing trains this winter? We'll watch both and warn you before fog makes you miss the second one.",
+  "how_title": "How it works",
+  "how_1": "Type the numbers of your two trains.",
+  "how_2": "We check both trains while you travel, including the time to cross the city if you change stations.",
+  "how_3": "If your change gets tight, your phone gets an alert, with the last time to cancel for a better refund.",
+  "health_checking": "Checking our service…",
+  "health_ok": "Service OK · checked {time}",
+  "health_down": "Our service isn't answering right now. Try again in a minute.",
+  "retry": "Try again",
+  "disclaimer": "Not official railway data. Always confirm on NTES or call 139.",
+  "not_found_title": "This page doesn't exist",
+  "go_home": "Go to the start"
+}
