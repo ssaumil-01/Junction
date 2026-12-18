@@ -75,6 +75,7 @@ export function useErrorText() {
         case 'IMPOSSIBLE_ON_SCHEDULE': return t('err_impossible');
         case 'SAME_TRAIN': return t('err_same');
         case 'CAPACITY_REACHED': return t('err_capacity');
+        case 'EMAIL_NOT_ALLOWED': return t('err_email_not_allowed');
         // Field errors carry station names from the server; English only for now.
         case 'VALIDATION': return lang === 'en' ? apiMessage : t('err_check');
         default: return t('err_generic');

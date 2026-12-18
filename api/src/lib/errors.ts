@@ -9,6 +9,7 @@ export const ERRORS = {
   TRIP_NOT_FOUND: [404, 'This trip has ended or was deleted.'],
   PNR_NOT_FOUND: [404, "We couldn't find that PNR."],
   LIMIT_REACHED: [409, "You've reached the limit for this trip."],
+  EMAIL_NOT_ALLOWED: [422, "We can't email that address yet. Phone alerts work for everyone."],
   SAME_TRAIN: [422, 'Both trains are the same.'],
   NOT_RUNNING_ON_DATE: [422, "This train doesn't run from that station on that date."],
   NO_CONNECTION_POINT: [422, "These trains don't meet at the same station or city."],

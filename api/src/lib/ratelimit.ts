@@ -6,6 +6,7 @@ export const LIMITS = {
   trips: { limit: 10, windowSec: 3600 }, // POST /trips 10/hour per IP
   trains: { limit: 60, windowSec: 60 }, // /trains/* 60/min per IP
   pnr: { limit: 10, windowSec: 3600 }, // /pnr/lookup 10/hour per IP
+  email: { limit: 5, windowSec: 3600 }, // each one sends a real email
   refresh: { limit: 1, windowSec: 120 }, // 1 per 2 min per trip
 } as const;
 export type Bucket = keyof typeof LIMITS;

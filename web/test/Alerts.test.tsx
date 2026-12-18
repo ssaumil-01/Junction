@@ -11,9 +11,11 @@ const TOKEN = 'tok_'.padEnd(32, 'x');
 let calls: { key: string; init: RequestInit }[];
 let permission: NotificationPermission;
 let alertsOn: boolean;
+let emailOn: boolean;
+let emailRefused: boolean;
 const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'p', auth: 'a' } }) };
 const subscribe = vi.fn(async () => sub);
-const ownerView = (push: boolean) => view('NOT_STARTED', { owner: { extraBufferMin: 0, linkedPnr: 'UNSURE', ticketStatus2: 'CONFIRMED', alerts: { push, email: false } } });
+const ownerView = (push: boolean) => view('NOT_STARTED', { owner: { extraBufferMin: 0, linkedPnr: 'UNSURE', ticketStatus2: 'CONFIRMED', alerts: { push, email: emailOn } } });
 
 beforeEach(() => {
   localStorage.clear();
@@ -21,12 +23,17 @@ beforeEach(() => {
   calls = [];
   permission = 'granted';
   alertsOn = false;
+  emailOn = false;
+  emailRefused = false;
   sessionStorage.clear();
   subscribe.mockClear();
   const routes: Record<string, () => Response> = {
     'GET /config/public': () => json({ vapidPublicKey: 'BAAA', provider: 'railradar', replay: false }),
     [`POST /trips/${ID}/push`]: () => ((alertsOn = true), new Response(null, { status: 201 })),
     [`DELETE /trips/${ID}/push`]: () => ((alertsOn = false), new Response(null, { status: 204 })),
+    [`POST /trips/${ID}/email`]: () =>
+      emailRefused ? json({ error: { code: 'EMAIL_NOT_ALLOWED', message: 'x' } }, 422) : ((emailOn = true), new Response(null, { status: 201 })),
+    [`DELETE /trips/${ID}/email`]: () => ((emailOn = false), new Response(null, { status: 204 })),
     [`GET /trips/${ID}`]: () => json(ownerView(alertsOn)),
     'POST /trips': () => json({ tripId: ID, ownerToken: TOKEN, ownerUrl: '', familyUrl: '', trip: ownerView(false) }, 201),
   };
@@ -84,6 +91,24 @@ describe('turn on alerts (S4)', () => {
     expect(await screen.findByRole('button', { name: 'Turn on alerts' })).toBeTruthy();
     const del = calls.find((c) => c.key === `DELETE /trips/${ID}/push`)!;
     expect(JSON.parse(String(del.init.body))).toEqual({ endpoint: sub.toJSON().endpoint });
+  });
+
+  it('status page adds an email, explains a refusal without losing the address, and stops emails', async () => {
+    renderAt(`/t/${ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Email me too' }));
+    const box = screen.getByLabelText('Your email') as HTMLInputElement;
+    fireEvent.change(box, { target: { value: 'a@example.com' } });
+    emailRefused = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Send me emails' }));
+    expect(await screen.findByText(/can't email that address yet/)).toBeTruthy();
+    expect(box.value).toBe('a@example.com');
+    emailRefused = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Send me emails' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop emails' }));
+    expect(await screen.findByRole('button', { name: 'Email me too' })).toBeTruthy();
+    const post = calls.find((c) => c.key === `POST /trips/${ID}/email`)!;
+    expect(JSON.parse(String(post.init.body))).toEqual({ email: 'a@example.com' });
+    expect((post.init.headers as Record<string, string>)['x-owner-token']).toBe(TOKEN);
   });
 
   it('a phone that already allowed alerts skips the alerts screen: new trips are on by default', async () => {

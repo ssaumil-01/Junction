@@ -180,6 +180,10 @@ export class Db implements RateLimitStore {
     await this.doc.send(new PutCommand({ TableName: this.table, Item: { PK: tripPk(tripId), SK: 'EMAIL', type: 'Email', email, createdAt: now.toISOString(), expiresAt } }));
   }
 
+  async deleteEmail(tripId: string): Promise<void> {
+    await this.doc.send(new DeleteCommand({ TableName: this.table, Key: { PK: tripPk(tripId), SK: 'EMAIL' } }));
+  }
+
   /** AP4: active watches whose nextPollAt has passed. */
   async dueWatches(now: Date, limit = 50): Promise<WatchItem[]> {
     const r = await this.doc.send(new QueryCommand({

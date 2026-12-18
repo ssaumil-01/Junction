@@ -162,6 +162,31 @@ async function push(id: string, event: APIGatewayProxyEventV2, d: Deps, add: boo
   return { statusCode: 201 };
 }
 
+// One plain address: no spaces, commas or line breaks, so one request can never reach several people.
+const EMAIL = /^[^\s@<>()",;:\\]{1,64}@(?=.{4,189}$)[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+
+/** POST/DELETE /trips/{id}/email (BACKEND_SCHEMA §3.11), owner only. The address is saved only once a first email went out. */
+async function email(id: string, event: APIGatewayProxyEventV2, d: Deps, add: boolean): Promise<Result> {
+  const { trip, isOwner } = await loadTrip(id, event, d);
+  if (!isOwner) throw new ApiError('UNAUTHORIZED');
+  if (!add) {
+    await d.db.deleteEmail(id);
+    return { statusCode: 204 };
+  }
+  const to = field(readBody(event), 'email', EMAIL, 'email');
+  await limitIp(event, d, 'email');
+  try {
+    // shortcut: no "confirm your address" link, fine while SES's sandbox only reaches verified addresses; add one before leaving the sandbox.
+    await d.email(to, watchNotice(trip));
+  } catch (e) {
+    const name = (e as Error)?.name;
+    console.error('email failed', name); // SES puts the address in the message: name only
+    throw new ApiError(name === 'MessageRejected' ? 'EMAIL_NOT_ALLOWED' : 'INTERNAL');
+  }
+  await d.db.putEmail(id, to, d.clock.now(), trip.expiresAt);
+  return { statusCode: 201 };
+}
+
 async function getTrain(trainNo: string, event: APIGatewayProxyEventV2, d: Deps): Promise<TrainSchedule> {
   if (!TRAIN_NO.test(trainNo)) throw new ApiError('INVALID_TRAIN_NO');
   await limitIp(event, d, 'trains');
@@ -201,6 +226,8 @@ export async function route(event: APIGatewayProxyEventV2, d: Deps): Promise<Res
     if (trip && method === 'DELETE') return await deleteTrip(trip[1]!, event, d);
     const sub = /^\/trips\/([^/]+)\/push$/.exec(path);
     if (sub && (method === 'POST' || method === 'DELETE')) return await push(sub[1]!, event, d, method === 'POST');
+    const mail = /^\/trips\/([^/]+)\/email$/.exec(path);
+    if (mail && (method === 'POST' || method === 'DELETE')) return await email(mail[1]!, event, d, method === 'POST');
     throw new ApiError('NOT_FOUND');
   } catch (err) {
     const e = err instanceof ApiError ? err : new ApiError('INTERNAL');

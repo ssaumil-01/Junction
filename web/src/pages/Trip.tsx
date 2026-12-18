@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AlertsSwitch } from '../components/AlertsSwitch';
+import { EmailAlerts } from '../components/EmailAlerts';
 import { StatusCard } from '../components/StatusCard';
 import { Timeline } from '../components/Timeline';
 import { ApiErr, getTrip, type TripView } from '../lib/api';
@@ -123,6 +124,7 @@ export function Trip() {
       )}
 
       {v.owner && !final && <AlertsSwitch tripId={tripId} on={v.owner.alerts.push} onChanged={() => void refresh()} />}
+      {v.owner && !final && <EmailAlerts tripId={tripId} on={v.owner.alerts.email} onChanged={() => void refresh()} />}
 
       {!v.isOwner && (
         <p className="final-eta">

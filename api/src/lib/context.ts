@@ -4,7 +4,7 @@ import { RailRadarProvider } from '../providers/railradar';
 import type { TrainDataProvider } from '../providers/types';
 import { systemClock, type Clock } from './clock';
 import { Db } from './db';
-import { webPushSender, type PushSender } from './notify';
+import { sesSender, webPushSender, type EmailSender, type PushSender } from './notify';
 
 export interface Secrets {
   railradarKey: string;
@@ -15,10 +15,11 @@ export interface Secrets {
 /** What handlers need; tests pass fakes. */
 export interface Deps {
   clock: Clock;
-  db: Pick<Db, 'getCache' | 'putCache' | 'hitRateLimit' | 'createTrip' | 'getTrip' | 'deleteTrip' | 'listPush' | 'putPush' | 'deletePush' | 'getEmail'>;
+  db: Pick<Db, 'getCache' | 'putCache' | 'hitRateLimit' | 'createTrip' | 'getTrip' | 'deleteTrip' | 'listPush' | 'putPush' | 'deletePush' | 'getEmail' | 'putEmail' | 'deleteEmail'>;
   provider: TrainDataProvider;
   salt: () => Promise<string>;
   push: PushSender;
+  email: EmailSender;
 }
 
 let secretsPromise: Promise<Secrets> | undefined;
@@ -58,7 +59,9 @@ export function liveDeps(): LiveDeps {
   });
   let used = 0; // this month's upstream calls, as last counted by this container
   // VAPID subject: the app's https URL (allowed by RFC 8292), so no personal email ships in config.
-  const push = webPushSender(async () => (await loadSecrets()).vapidPrivateKey, process.env.VAPID_PUBLIC_KEY ?? '', process.env.PUBLIC_APP_URL ?? 'https://junction.amplify.app');
-  deps = { clock, db, provider, push, salt: async () => (await loadSecrets()).rateLimitSalt, quotaUsedFrac: () => used / quota };
+  const appUrl = process.env.PUBLIC_APP_URL ?? 'https://junction.amplify.app';
+  const push = webPushSender(async () => (await loadSecrets()).vapidPrivateKey, process.env.VAPID_PUBLIC_KEY ?? '', appUrl);
+  const email = sesSender(process.env.SES_FROM ?? '', appUrl);
+  deps = { clock, db, provider, push, email, salt: async () => (await loadSecrets()).rateLimitSalt, quotaUsedFrac: () => used / quota };
   return deps;
 }

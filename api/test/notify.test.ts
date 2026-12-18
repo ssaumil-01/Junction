@@ -1,5 +1,7 @@
+import { SendEmailCommand, SESClient } from '@aws-sdk/client-ses';
+import { mockClient } from 'aws-sdk-client-mock';
 import { describe, expect, it } from 'vitest';
-import { dur, noticeFor, sendToTrip, watchNotice } from '../src/lib/notify';
+import { dur, noticeFor, sendToTrip, sesSender, watchNotice } from '../src/lib/notify';
 import type { PushSub, TripItem } from '../src/lib/db';
 
 // Synthetic trains (99xxx). Times are UTC; copy shows IST.
@@ -52,5 +54,19 @@ describe('sendToTrip', () => {
     expect(await sendToTrip({ db, push }, trip(), n)).toBe(1);
     expect(deleted).toEqual(['b']);
     expect(await sendToTrip({ db, push }, trip(), n, 'a')).toBe(1);
+  });
+});
+
+describe('sesSender', () => {
+  it('sends the alert as plain text and escaped HTML, with a link to the trip', async () => {
+    const ses = mockClient(SESClient);
+    ses.on(SendEmailCommand).resolves({ MessageId: '1' });
+    await sesSender('from@example.com', 'https://app.example')('to@example.com', { title: '⚠️ Connection at risk', body: 'Only 5 min at A <b>&</b> B.', url: '/t/abc', tag: 'abc' });
+    const { Source, Destination, Message } = ses.commandCalls(SendEmailCommand)[0]!.args[0].input;
+    expect([Source, Destination]).toEqual(['Junction <from@example.com>', { ToAddresses: ['to@example.com'] }]);
+    expect(Message!.Subject!.Data).toBe('⚠️ Connection at risk');
+    expect(Message!.Body!.Text!.Data).toContain('Only 5 min at A <b>&</b> B.\n\nSee your trip: https://app.example/t/abc');
+    expect(Message!.Body!.Html!.Data).toContain('Only 5 min at A &lt;b&gt;&amp;&lt;/b&gt; B.');
+    expect(Message!.Body!.Html!.Data).toContain('<a href="https://app.example/t/abc">');
   });
 });

@@ -52,11 +52,17 @@ function setup(script: FakeScript = {}) {
   ]);
   const sent: { title: string; body: string; url: string; tag: string }[] = [];
   let pushStatus = 201;
+  const mailed: string[] = [];
+  let emailFails = false;
   const d: WatcherDeps = {
     clock, provider, quotaUsedFrac: () => 0,
     async push(_sub, payload) {
       if (pushStatus >= 400) throw Object.assign(new Error('push'), { statusCode: pushStatus });
       sent.push(JSON.parse(payload));
+    },
+    async email(to, n) {
+      if (emailFails) throw new Error('ses');
+      mailed.push(`${to} ${n.title}`);
     },
     db: {
       async dueWatches(at) { return [...watches.values()].filter((w) => w.active && w.nextPollAt <= at.toISOString()).sort((a, b) => a.nextPollAt.localeCompare(b.nextPollAt)); },
@@ -82,6 +88,7 @@ function setup(script: FakeScript = {}) {
         trips.set(id, { ...t, lastNotifiedState: state, lastNotifiedVersion: statusVersion, notifyCount: (t.notifyCount ?? 0) + 1 });
         return true;
       },
+      async getEmail() { return { email: 'a@example.com' }; },
       async listPush() { return [...subs.values()]; },
       async deletePush(_id, idHash) { subs.delete(`PUSH#${idHash}`); },
       async recentObs(pk, at) { return (obs.get(pk) ?? []).filter((o) => at.getTime() - Date.parse(o.observedAt) <= 120 * 60_000); },
@@ -92,7 +99,7 @@ function setup(script: FakeScript = {}) {
     return processWatch(d, watches.get(pk)!);
   };
   const trip = () => trips.get(built.trip.tripId)!;
-  return { d, at, trip, watches, provider, sent, subs, failPush: (code: number) => (pushStatus = code), setNow: (iso: string) => (now = new Date(iso)) };
+  return { d, at, trip, watches, provider, sent, subs, mailed, failEmail: () => (emailFails = true), failPush: (code: number) => (pushStatus = code), setNow: (iso: string) => (now = new Date(iso)) };
 }
 
 describe('watcher scenarios', () => {
@@ -126,6 +133,7 @@ describe('watcher scenarios', () => {
     // One alert per real change (not for NOT_STARTED → ON_TRACK), each tagged with the trip so a newer one replaces it.
     expect(s.sent.map((n) => n.title)).toEqual(['🟡 Connection getting tight', '⚠️ Connection at risk', '⛔ 99902 has left']);
     expect(s.sent[0]).toMatchObject({ body: 'About 15 min to change at New Delhi. 99901 is 1 hr 20 min late.', url: `/t/${'T'.repeat(21)}`, tag: 'T'.repeat(21) });
+    expect(s.mailed).toEqual(s.sent.map((n) => `a@example.com ${n.title}`)); // the email goes out alongside
     expect(s.trip()).toMatchObject({ lastNotifiedState: 'MISSED', notifyCount: 3 });
   });
 
@@ -133,8 +141,17 @@ describe('watcher scenarios', () => {
     const s = setup({ live: { [L1]: [{ ...run1('2026-12-18T15:00:00Z', 0), state: 'CANCELLED' }] } });
     s.failPush(410);
     await s.at('2026-12-18T15:00:00Z', W1);
+    expect(s.mailed).toEqual(['a@example.com 🚫 99901 cancelled']); // a dead phone never blocks the email
     expect(s.trip()).toMatchObject({ status: { state: 'CANCELLED' }, lastNotifiedState: 'CANCELLED' });
     expect(s.subs.size).toBe(0);
+  });
+
+  it('still alerts the phone and saves the state when the email fails', async () => {
+    const s = setup({ live: { [L1]: [{ ...run1('2026-12-18T15:00:00Z', 0), state: 'CANCELLED' }] } });
+    s.failEmail();
+    await s.at('2026-12-18T15:00:00Z', W1);
+    expect(s.sent).toHaveLength(1);
+    expect(s.trip().status!.state).toBe('CANCELLED');
   });
 
   it('marks the trip CANCELLED when train 1 is cancelled', async () => {

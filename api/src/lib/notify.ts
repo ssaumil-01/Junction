@@ -1,8 +1,10 @@
-// Phone alerts (TRD §10, APP_FLOW §5). Copy must make sense without opening the app.
-// Never logs endpoints, keys or anything else that identifies a person.
+// Phone and email alerts (TRD §10, APP_FLOW §5). Copy must make sense without opening the app.
+// Never logs endpoints, addresses, keys or anything else that identifies a person.
+import { SendEmailCommand, SESClient } from '@aws-sdk/client-ses';
 import webpush from 'web-push';
 import { formatIst } from '../core/runDate';
 import type { RiskState } from '../providers/types';
+import type { Clock } from './clock';
 import type { Db, PushSub, TripItem } from './db';
 
 export interface Notice {
@@ -14,6 +16,9 @@ export interface Notice {
 
 /** Sends one Web Push. Fails with web-push's error, whose `statusCode` says 404/410 for a dead subscription. */
 export type PushSender = (sub: PushSub, payload: string, topic: string) => Promise<void>;
+
+/** Sends one alert email. Fails with the SES error, whose message may contain the address: log only its name. */
+export type EmailSender = (to: string, n: Notice) => Promise<void>;
 
 export const MAX_ALERTS_PER_TRIP = 8;
 const RISKY: RiskState[] = ['TIGHT', 'AT_RISK', 'LIKELY_MISS'];
@@ -90,6 +95,38 @@ export async function sendToTrip(
     }),
   );
   return sent.reduce<number>((a, b) => a + b, 0);
+}
+
+/** Emails the trip's address, if it has one. A failure is logged and never stops the phone alert. */
+export async function emailTrip(d: { clock: Clock; db: Pick<Db, 'getEmail'>; email: EmailSender }, trip: TripItem, n: Notice): Promise<void> {
+  try {
+    const to = await d.db.getEmail(trip.tripId, d.clock.now());
+    if (to) await d.email(to.email, n);
+  } catch (e) {
+    console.error('email failed', (e as Error)?.name);
+  }
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const EMAIL_FOOTER = 'Not official: confirm on NTES or call 139. You get this because your address was added to this trip on Junction. To stop, open the trip on the phone that set it up and tap "Stop emails".';
+
+/** The real email sender (SES): plain text plus simple HTML. */
+export function sesSender(from: string, appUrl: string, ses = new SESClient({ maxAttempts: 2 })): EmailSender {
+  return async (to, n) => {
+    const link = `${appUrl}${n.url}`;
+    const utf8 = (Data: string) => ({ Data, Charset: 'UTF-8' });
+    await ses.send(new SendEmailCommand({
+      Source: `Junction <${from}>`,
+      Destination: { ToAddresses: [to] },
+      Message: {
+        Subject: utf8(n.title),
+        Body: {
+          Text: utf8(`${n.body}\n\nSee your trip: ${link}\n\n${EMAIL_FOOTER}`),
+          Html: utf8(`<div style="font:18px/1.5 sans-serif"><h1 style="font-size:24px">${esc(n.title)}</h1><p>${esc(n.body)}</p><p><a href="${esc(link)}">See your trip</a></p><p style="font-size:14px">${esc(EMAIL_FOOTER)}</p></div>`),
+        },
+      },
+    }));
+  };
 }
 
 /** The real sender: TTL 1 h, high urgency, topic = trip id so a newer alert replaces an older one in transit. */

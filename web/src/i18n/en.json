@@ -127,5 +127,15 @@
   "alerts_unsupported": "This browser can't show alerts. On an iPhone, first add Junction to your Home Screen (Share → Add to Home Screen) and open it from there.",
   "alerts_off": "Alerts are off on this trip.",
   "alerts_turn_on": "Turn on alerts",
-  "alerts_turn_off": "Turn off alerts"
+  "alerts_turn_off": "Turn off alerts",
+
+  "email_add": "Email me too",
+  "email_label": "Your email",
+  "email_hint": "Trial: we can only email addresses we've approved. Phone alerts work for everyone.",
+  "email_send": "Send me emails",
+  "email_cancel": "Cancel",
+  "email_sent": "Email sent. Check your inbox, and Spam too.",
+  "email_on": "Emails are on for this trip.",
+  "email_stop": "Stop emails",
+  "err_email_not_allowed": "We can't email that address yet. Phone alerts work for everyone."
 }

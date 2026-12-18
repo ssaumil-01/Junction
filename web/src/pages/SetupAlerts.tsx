@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { EmailAlerts } from '../components/EmailAlerts';
 import { ApiErr } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { enablePush, type PushResult } from '../lib/push';
@@ -59,6 +60,7 @@ export function SetupAlerts() {
       <Link to={status} replace className={result ? 'btn btn-main' : 'btn btn-quiet'}>
         {t('alerts_skip')}
       </Link>
+      <EmailAlerts tripId={tripId} on={false} onChanged={() => navigate(status, { replace: true })} />
     </>
   );
 }

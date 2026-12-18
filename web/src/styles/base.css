@@ -740,6 +740,14 @@ legend {
   flex-basis: 100%;
 }
 
+.email-alerts {
+  display: grid;
+  gap: var(--s4);
+}
+.email-alerts > .link {
+  justify-self: start;
+}
+
 .footer .version {
   margin-top: var(--s2);
   font-size: var(--text-sm);

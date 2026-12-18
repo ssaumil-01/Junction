@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { route } from '../src/handlers/api';
 import { fixedClock, type Clock } from '../src/lib/clock';
@@ -26,6 +26,8 @@ function deps(over: { provider?: TrainDataProvider; clock?: Clock; rlCount?: num
   const puts: unknown[][] = [];
   const rlKeys: string[] = [];
   const sent: { title: string }[] = [];
+  const emails = new Map<string, string>();
+  const mailed: [string, string][] = [];
   const pushes = new Map<string, { SK: string; endpoint: string; p256dh: string; auth: string; createdAt: string }>();
   const d: Deps = {
     clock: over.clock ?? clock,
@@ -33,6 +35,9 @@ function deps(over: { provider?: TrainDataProvider; clock?: Clock; rlCount?: num
     salt: async () => 'test-salt',
     async push(_sub, payload) {
       sent.push(JSON.parse(payload));
+    },
+    async email(to, n) {
+      mailed.push([to, n.title]);
     },
     db: {
       async getCache<T>(kind: string, key: string) {
@@ -67,12 +72,19 @@ function deps(over: { provider?: TrainDataProvider; clock?: Clock; rlCount?: num
       async deletePush(id, idHash) {
         pushes.delete(`${id}|${idHash}`);
       },
-      async getEmail() {
-        return undefined;
+      async getEmail(id) {
+        const email = emails.get(id);
+        return email ? { email } : undefined;
+      },
+      async putEmail(id, email) {
+        emails.set(id, email);
+      },
+      async deleteEmail(id) {
+        emails.delete(id);
       },
     },
   };
-  return { d, puts, rlKeys, trips, pushes, sent };
+  return { d, puts, rlKeys, trips, pushes, sent, emails, mailed };
 }
 
 describe('api router', () => {
@@ -290,6 +302,50 @@ describe('trips', () => {
       const res = await route(ev('POST', `/trips/${tripId}/push`, { endpoint, keys }, { 'x-owner-token': ownerToken }), d);
       expect(body(res).error).toMatchObject({ code: 'VALIDATION', details: { field: 'endpoint' } });
     }
+  });
+
+  it('sends a first email, then saves, replaces and removes the address, for the owner only', async () => {
+    const { d, emails, mailed } = setup();
+    const { tripId, ownerToken } = body(await route(ev('POST', '/trips', create), d));
+    const own = { 'x-owner-token': ownerToken };
+    const path = `/trips/${tripId}/email`;
+
+    expect(body(await route(ev('POST', path, { email: 'a@example.com' }), d)).error.code).toBe('UNAUTHORIZED');
+    expect((await route(ev('POST', path, { email: 'a@example.com' }, own), d)).statusCode).toBe(201);
+    expect((await route(ev('POST', path, { email: 'b@mail.example.com' }, own), d)).statusCode).toBe(201);
+    expect(mailed).toEqual([['a@example.com', 'Watching your connection'], ['b@mail.example.com', 'Watching your connection']]);
+    expect([...emails.values()]).toEqual(['b@mail.example.com']);
+    const view = (await route(ev('GET', `/trips/${tripId}`, undefined, own), d)).body!;
+    expect(JSON.parse(view).owner.alerts.email).toBe(true);
+    expect(view).not.toContain('mail.example.com'); // the address itself is never sent back
+
+    expect(body(await route(ev('DELETE', path), d)).error.code).toBe('UNAUTHORIZED');
+    expect((await route(ev('DELETE', path, undefined, own), d)).statusCode).toBe(204);
+    expect(emails.size).toBe(0);
+  });
+
+  it('refuses malformed addresses, several addresses and header tricks', async () => {
+    const { d, mailed } = setup();
+    const { tripId, ownerToken } = body(await route(ev('POST', '/trips', create), d));
+    for (const email of ['', 'a', 'a@b', 'a b@example.com', 'a@example.com,b@example.com', 'a@example.com\nBcc: x@example.com', `${'a'.repeat(65)}@example.com`, 7]) {
+      const res = await route(ev('POST', `/trips/${tripId}/email`, { email }, { 'x-owner-token': ownerToken }), d);
+      expect(body(res).error).toMatchObject({ code: 'VALIDATION', details: { field: 'email' } });
+    }
+    expect(mailed).toEqual([]);
+  });
+
+  it.each([['MessageRejected', 'EMAIL_NOT_ALLOWED'], ['Throttling', 'INTERNAL']])('saves nothing and never logs the address when SES answers %s', async (emailError, code) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { d, emails } = setup();
+    d.email = async (to) => {
+      throw Object.assign(new Error(`not verified: ${to}`), { name: emailError });
+    };
+    const { tripId, ownerToken } = body(await route(ev('POST', '/trips', create), d));
+    const res = await route(ev('POST', `/trips/${tripId}/email`, { email: 'a@example.com' }, { 'x-owner-token': ownerToken }), d);
+    expect(body(res).error.code).toBe(code);
+    expect(emails.size).toBe(0);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('example.com');
+    log.mockRestore();
   });
 
   it('answers TRIP_NOT_FOUND for a malformed id', async () => {
