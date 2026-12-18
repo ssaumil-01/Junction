@@ -722,8 +722,8 @@ legend {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 
-/* Near the top of the owner's status page until this trip has phone alerts. */
-.alerts-off {
+/* Owner's alerts On/Off switch, near the top of the status page. */
+.alerts-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -733,6 +733,9 @@ legend {
   border: 2px solid var(--line);
   border-radius: var(--radius);
 }
-.alerts-off p {
+.alerts-row p {
   margin: 0;
+}
+.alerts-row .alert {
+  flex-basis: 100%;
 }

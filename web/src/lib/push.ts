@@ -22,3 +22,13 @@ function fromBase64Url(s: string): Uint8Array<ArrayBuffer> {
   const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
+
+/** True once this phone has said yes to alerts: new trips can then be signed up without asking again. */
+export const pushAllowed = () => 'Notification' in window && Notification.permission === 'granted';
+
+/** Takes this phone off the trip's alerts. The browser subscription stays, because other trips use it too. */
+export async function disablePush(tripId: string, ownerToken: string): Promise<void> {
+  // shortcut: removes only this phone; a second phone of the owner keeps the trip "on", fine until trips are shared between owners.
+  const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager.getSubscription();
+  if (sub) await call(`/trips/${tripId}/push`, { method: 'DELETE', body: { endpoint: sub.endpoint }, ownerToken });
+}

@@ -4,7 +4,8 @@ import { ApiErr, createTrip } from '../lib/api';
 import { requestOf, useDraft, type Draft } from '../lib/draft';
 import { useI18n, type Key } from '../lib/i18n';
 import { cacheView, saveOwner } from '../lib/store';
-import { useErrorText, useGo } from '../lib/ui';
+import { enablePush, pushAllowed } from '../lib/push';
+import { useErrorText, useGo, useToast } from '../lib/ui';
 
 type Group<K extends keyof Draft> = { key: K; q: Key; help?: Key; options: [Draft[K], Key][] };
 
@@ -20,6 +21,7 @@ export function SetupOptions() {
   const errorText = useErrorText();
   const go = useGo();
   const navigate = useNavigate();
+  const toast = useToast();
   const { draft: d, update, reset } = useDraft();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,10 +39,13 @@ export function SetupOptions() {
     try {
       const c = await createTrip(requestOf(d), optionId, { extraBufferMin: d.extraBufferMin, linkedPnr: d.linkedPnr, ticketStatus2: d.ticketStatus2, lang }, d.idemKey);
       saveOwner(c.tripId, c.ownerToken);
-      cacheView(c.trip);
+      // Alerts are on by default: a phone that already allowed them signs the new trip up without asking again.
+      const auto = pushAllowed() && (await enablePush(c.tripId, c.ownerToken).catch(() => null)) === 'ok';
+      cacheView(auto && c.trip.owner ? { ...c.trip, owner: { ...c.trip.owner, alerts: { ...c.trip.owner.alerts, push: true } } } : c.trip);
       // Plain navigate, batched with the reset: a view transition would render this page once more with an empty draft.
-      navigate(`/setup/alerts?t=${c.tripId}`, { replace: true });
+      navigate(auto ? `/t/${c.tripId}` : `/setup/alerts?t=${c.tripId}`, { replace: true });
       reset();
+      if (auto) toast({ text: t('alerts_on'), ms: 4000 });
     } catch (e) {
       const x = e instanceof ApiErr ? e : new ApiErr('INTERNAL', String(e));
       if (x.code === 'VALIDATION' && x.details.field === 'optionId') return go('/setup/change');

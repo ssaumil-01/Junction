@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { AlertsSwitch } from '../components/AlertsSwitch';
 import { StatusCard } from '../components/StatusCard';
 import { Timeline } from '../components/Timeline';
 import { ApiErr, getTrip, type TripView } from '../lib/api';
@@ -121,14 +122,7 @@ export function Trip() {
         </p>
       )}
 
-      {v.owner && !v.owner.alerts.push && !final && (
-        <div className="alerts-off">
-          <p>{t('alerts_off')}</p>
-          <Link className="btn btn-small" to={`/setup/alerts?t=${v.tripId}`}>
-            {t('alerts_turn_on')}
-          </Link>
-        </div>
-      )}
+      {v.owner && !final && <AlertsSwitch tripId={tripId} on={v.owner.alerts.push} onChanged={() => void refresh()} />}
 
       {!v.isOwner && (
         <p className="final-eta">

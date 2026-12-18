@@ -126,5 +126,6 @@
   "alerts_blocked": "इस साइट के अलर्ट बंद हैं। चालू करने के लिए Chrome की सेटिंग → साइट सेटिंग → सूचनाएँ खोलें।",
   "alerts_unsupported": "यह ब्राउज़र अलर्ट नहीं दिखा सकता। iPhone पर पहले Junction को होम स्क्रीन पर जोड़ें (Share → Add to Home Screen) और वहीं से खोलें।",
   "alerts_off": "इस यात्रा के अलर्ट बंद हैं।",
-  "alerts_turn_on": "अलर्ट चालू करें"
+  "alerts_turn_on": "अलर्ट चालू करें",
+  "alerts_turn_off": "अलर्ट बंद करें"
 }

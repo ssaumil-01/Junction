@@ -126,5 +126,6 @@
   "alerts_blocked": "Alerts are blocked for this site. Open Chrome settings → Site settings → Notifications to allow.",
   "alerts_unsupported": "This browser can't show alerts. On an iPhone, first add Junction to your Home Screen (Share → Add to Home Screen) and open it from there.",
   "alerts_off": "Alerts are off on this trip.",
-  "alerts_turn_on": "Turn on alerts"
+  "alerts_turn_on": "Turn on alerts",
+  "alerts_turn_off": "Turn off alerts"
 }

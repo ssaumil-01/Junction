@@ -10,30 +10,36 @@ const ID = 'TRIPaaaaaaaaaaaaaaaaa';
 const TOKEN = 'tok_'.padEnd(32, 'x');
 let calls: { key: string; init: RequestInit }[];
 let permission: NotificationPermission;
-const sub = { toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'p', auth: 'a' } }) };
+let alertsOn: boolean;
+const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'p', auth: 'a' } }) };
 const subscribe = vi.fn(async () => sub);
+const ownerView = (push: boolean) => view('NOT_STARTED', { owner: { extraBufferMin: 0, linkedPnr: 'UNSURE', ticketStatus2: 'CONFIRMED', alerts: { push, email: false } } });
 
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem(`cnj:owner:${ID}`, TOKEN);
   calls = [];
   permission = 'granted';
+  alertsOn = false;
+  sessionStorage.clear();
   subscribe.mockClear();
   const routes: Record<string, () => Response> = {
     'GET /config/public': () => json({ vapidPublicKey: 'BAAA', provider: 'railradar', replay: false }),
-    [`POST /trips/${ID}/push`]: () => new Response(null, { status: 201 }),
-    [`GET /trips/${ID}`]: () => json(view('NOT_STARTED', { owner: { extraBufferMin: 0, linkedPnr: 'UNSURE', ticketStatus2: 'CONFIRMED', alerts: { push: false, email: false } } })),
+    [`POST /trips/${ID}/push`]: () => ((alertsOn = true), new Response(null, { status: 201 })),
+    [`DELETE /trips/${ID}/push`]: () => ((alertsOn = false), new Response(null, { status: 204 })),
+    [`GET /trips/${ID}`]: () => json(ownerView(alertsOn)),
+    'POST /trips': () => json({ tripId: ID, ownerToken: TOKEN, ownerUrl: '', familyUrl: '', trip: ownerView(false) }, 201),
   };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const key = `${init.method ?? 'GET'} ${new URL(url, 'http://x').pathname}`;
     calls.push({ key, init });
     return routes[key]!();
   }));
-  vi.stubGlobal('Notification', { requestPermission: async () => permission });
+  vi.stubGlobal('Notification', { requestPermission: async () => permission, get permission() { return permission === 'granted' ? 'granted' : 'default'; } });
   vi.stubGlobal('PushManager', class {});
   Object.defineProperty(navigator, 'serviceWorker', {
     configurable: true,
-    value: { getRegistration: async () => ({ pushManager: { getSubscription: async () => null, subscribe } }) },
+    value: { getRegistration: async () => ({ pushManager: { getSubscription: async () => (subscribe.mock.calls.length ? sub : null), subscribe } }) },
   });
 });
 afterEach(() => {
@@ -59,7 +65,7 @@ describe('turn on alerts (S4)', () => {
     const post = calls.find((c) => c.key === `POST /trips/${ID}/push`)!;
     expect(JSON.parse(String(post.init.body))).toEqual(sub.toJSON());
     expect((post.init.headers as Record<string, string>)['x-owner-token']).toBe(TOKEN);
-    expect(screen.getByText('Alerts are on for this trip.')).toBeTruthy();
+    expect(screen.getAllByText('Alerts are on for this trip.').length).toBeGreaterThan(0); // toast + switch
   });
 
   it('explains how to unblock when permission is refused, and still offers the status', async () => {
@@ -71,9 +77,25 @@ describe('turn on alerts (S4)', () => {
     expect(screen.getByRole('link', { name: 'Go to my status' }).getAttribute('href')).toBe(`/t/${ID}`);
   });
 
-  it('owner status page offers alerts when none are set', async () => {
+  it('status page switch turns alerts on and off for this phone', async () => {
     renderAt(`/t/${ID}`);
-    const link = await screen.findByRole('link', { name: 'Turn on alerts' });
-    expect(link.getAttribute('href')).toBe(`/setup/alerts?t=${ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn on alerts' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn off alerts' }));
+    expect(await screen.findByRole('button', { name: 'Turn on alerts' })).toBeTruthy();
+    const del = calls.find((c) => c.key === `DELETE /trips/${ID}/push`)!;
+    expect(JSON.parse(String(del.init.body))).toEqual({ endpoint: sub.toJSON().endpoint });
+  });
+
+  it('a phone that already allowed alerts skips the alerts screen: new trips are on by default', async () => {
+    sessionStorage.setItem('cnj.draft', JSON.stringify({
+      train1: '99901', board: 'LKO', date: '2026-12-18', train2: '99902', alight: 'BPL', extraBufferMin: 0, linkedPnr: 'UNSURE', ticketStatus2: 'CONFIRMED',
+      idemKey: 'k3y-abcdefghijklmnop', optionId: 'NDLS>NDLS', preview: { options: [] },
+    }));
+    renderAt('/setup/options');
+    fireEvent.click(screen.getByRole('button', { name: 'Start watching' }));
+    expect(await screen.findByRole('heading', { name: "Watching. Trains haven't started yet." })).toBeTruthy();
+    expect(calls.some((c) => c.key === `POST /trips/${ID}/push`)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Turn off alerts' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Turn on alerts' })).toBeNull();
   });
 });
