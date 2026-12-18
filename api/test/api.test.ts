@@ -79,6 +79,11 @@ describe('api router', () => {
     expect(typeof body(res).error.message).toBe('string');
   });
 
+  it('answers the browser CORS preflight with 204 on any path (API Gateway adds the CORS headers)', async () => {
+    expect((await route(req('OPTIONS', '/connections/preview'), deps().d)).statusCode).toBe(204);
+    expect((await route(req('OPTIONS', '/trips/abc'), deps().d)).statusCode).toBe(204);
+  });
+
   it('wrong method on a known path is also NOT_FOUND', async () => {
     expect((await route(req('POST', '/health'), deps().d)).statusCode).toBe(404);
   });

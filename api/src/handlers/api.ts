@@ -155,6 +155,8 @@ async function schedule(trainNo: string, d: Deps): Promise<TrainSchedule> {
 export async function route(event: APIGatewayProxyEventV2, d: Deps): Promise<Result> {
   const { method } = event.requestContext.http;
   const path = event.rawPath;
+  // The catch-all route sends preflights here too; a non-2xx answer makes browsers block every POST and DELETE.
+  if (method === 'OPTIONS') return { statusCode: 204 };
   try {
     if (method === 'GET' && path === '/health') {
       return json(200, { ok: true, version: process.env.APP_VERSION ?? 'dev', time: d.clock.now().toISOString() });
