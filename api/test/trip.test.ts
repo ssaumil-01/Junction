@@ -28,8 +28,8 @@ const { trip, watches } = buildTrip({ req, option, t1, t2, choices, tripId: 'T'.
 describe('buildTrip', () => {
   it('stores both legs with scheduled times from the chosen option', () => {
     expect(trip.legs).toEqual([
-      { trainNo: '99901', trainName: 'Test One', runDate: '2026-12-18', boardStn: 'LKO', toStn: 'NDLS', schedDepBoard: '2026-12-18T14:30:00Z', schedArrChange: '2026-12-19T00:30:00Z' },
-      { trainNo: '99902', trainName: 'Test Two', runDate: '2026-12-19', fromStn: 'NDLS', toStn: 'BPL', schedDepChange: '2026-12-19T02:30:00Z', schedArrFinal: '2026-12-19T09:30:00Z' },
+      { trainNo: '99901', trainName: 'Test One', runDate: '2026-12-18', boardStn: 'LKO', toStn: 'NDLS', schedDepBoard: '2026-12-18T14:30:00Z', schedArrChange: '2026-12-19T00:30:00Z', stops: ['LKO', 'NDLS'] },
+      { trainNo: '99902', trainName: 'Test Two', runDate: '2026-12-19', fromStn: 'NDLS', toStn: 'BPL', schedDepChange: '2026-12-19T02:30:00Z', schedArrFinal: '2026-12-19T09:30:00Z', stops: ['NDLS', 'BPL'] },
     ]);
   });
 

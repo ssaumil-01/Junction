@@ -71,10 +71,12 @@ export interface WatchItem {
   nextPollAt: IsoUtc;
   linkedTrips: number;
   watchUntil: IsoUtc;
-  last?: Partial<LiveStatus>;
+  last?: WatchLast;
   consecutiveErrors?: number;
   expiresAt: number;
 }
+/** Newest observation kept on the watch, plus the poll interval it was taken at (for staleness). */
+export type WatchLast = Partial<LiveStatus> & { intervalMin?: number };
 export interface PushSub {
   endpoint: string;
   p256dh: string;
@@ -187,7 +189,7 @@ export class Db implements RateLimitStore {
   }
 
   /** Watcher: store the newest observation and schedule the next poll (version-checked). finish drops it from GSI1. */
-  async updateWatch(pk: string, version: number, f: { nextPollAt: IsoUtc; last?: Partial<LiveStatus>; consecutiveErrors: number; finish?: boolean }): Promise<boolean> {
+  async updateWatch(pk: string, version: number, f: { nextPollAt: IsoUtc; last?: WatchLast; consecutiveErrors: number; finish?: boolean }): Promise<boolean> {
     const finish = f.finish ?? false;
     try {
       await this.doc.send(new UpdateCommand({
@@ -207,6 +209,11 @@ export class Db implements RateLimitStore {
       if (isConditionFail(e)) return false;
       throw e;
     }
+  }
+
+  async getWatch(pk: string): Promise<WatchItem | undefined> {
+    const r = await this.doc.send(new GetCommand({ TableName: this.table, Key: { PK: pk, SK: 'WATCH' } }));
+    return r.Item as WatchItem | undefined;
   }
 
   /** AP5 */

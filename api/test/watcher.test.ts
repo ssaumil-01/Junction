@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import { previewConnection } from '../src/core/preview';
+import { buildTrip } from '../src/core/trip';
+import type { TripItem, WatchItem } from '../src/lib/db';
+import { processWatch, runWatcher, type WatcherDeps } from '../src/handlers/watcher';
+import { FakeProvider, type FakeScript } from '../src/providers/fake';
+import type { LiveStatus, TrainSchedule, Weekday } from '../src/providers/types';
+
+const ALL: Weekday[] = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+// Synthetic trains (99xxx), never shown as real data. Train 1 reaches NDLS 06:00 IST, train 2 leaves 08:00 IST.
+const t1: TrainSchedule = {
+  trainNo: '99901', trainName: 'Test One', runDays: ALL,
+  stops: [
+    { code: 'LKO', name: 'Lucknow', day: 1, arr: null, dep: '20:00' },
+    { code: 'CNB', name: 'Kanpur', day: 1, arr: '22:00', dep: '22:05' },
+    { code: 'NDLS', name: 'New Delhi', day: 2, arr: '06:00', dep: null },
+  ],
+};
+const t2: TrainSchedule = {
+  trainNo: '99902', trainName: 'Test Two', runDays: ALL,
+  stops: [
+    { code: 'NDLS', name: 'New Delhi', day: 1, arr: null, dep: '08:00' },
+    { code: 'AGC', name: 'Agra', day: 1, arr: '10:00', dep: '10:05' },
+    { code: 'BPL', name: 'Bhopal', day: 1, arr: '15:00', dep: null },
+  ],
+};
+const W1 = 'TRAIN#99901#2026-12-18';
+const W2 = 'TRAIN#99902#2026-12-19';
+const L1 = '99901#2026-12-18';
+const L2 = '99902#2026-12-19';
+const run1 = (observedAt: string, delayMin: number, extra: Partial<LiveStatus> = {}): LiveStatus =>
+  ({ trainNo: '99901', runDate: '2026-12-18', observedAt, state: 'RUNNING', delayMin, lastStn: 'LKO', ...extra });
+
+function setup(script: FakeScript = {}) {
+  let now = new Date('2026-12-18T09:00:00Z');
+  const clock = { now: () => now };
+  const req = { leg1: { trainNo: '99901', boardStn: 'LKO', boardDate: '2026-12-18' }, leg2: { trainNo: '99902', alightStn: 'BPL' } };
+  const option = previewConnection(req, t1, t2).options[0]!;
+  const choices = { extraBufferMin: 0 as const, linkedPnr: 'UNSURE' as const, ticketStatus2: 'CONFIRMED' as const, lang: 'en' as const };
+  const built = buildTrip({ req, option, t1, t2, choices, tripId: 'T'.repeat(21), ownerTokenHash: 'h', now });
+
+  const trips = new Map<string, TripItem>([[built.trip.tripId, built.trip]]);
+  const watches = new Map<string, WatchItem>();
+  const obs = new Map<string, LiveStatus[]>();
+  for (const s of built.watches) {
+    const PK = `TRAIN#${s.trainNo}#${s.runDate}`;
+    watches.set(PK, { PK, trainNo: s.trainNo, runDate: s.runDate, version: 1, active: true, nextPollAt: s.nextPollAt, linkedTrips: 1, watchUntil: s.watchUntil, expiresAt: 0 });
+  }
+  const provider = new FakeProvider(script, clock);
+  const d: WatcherDeps = {
+    clock, provider, quotaUsedFrac: () => 0,
+    db: {
+      async dueWatches(at) { return [...watches.values()].filter((w) => w.active && w.nextPollAt <= at.toISOString()).sort((a, b) => a.nextPollAt.localeCompare(b.nextPollAt)); },
+      async getWatch(pk) { return watches.get(pk); },
+      async updateWatch(pk, version, f) {
+        const w = watches.get(pk)!;
+        if (w.version !== version) return false;
+        watches.set(pk, { ...w, version: version + 1, nextPollAt: f.nextPollAt, consecutiveErrors: f.consecutiveErrors, ...(f.last ? { last: f.last } : {}), ...(f.finish ? { active: false } : {}) });
+        return true;
+      },
+      async linkedTripIds() { return [...trips.keys()]; },
+      async getTrip(id) { return trips.get(id); },
+      async updateTrip(id, version, fields) {
+        const t = trips.get(id)!;
+        if (t.version !== version) return false;
+        trips.set(id, { ...t, ...fields, version: version + 1 });
+        return true;
+      },
+      async putObs(pk, o) { obs.set(pk, [...(obs.get(pk) ?? []), o]); },
+      async recentObs(pk, at) { return (obs.get(pk) ?? []).filter((o) => at.getTime() - Date.parse(o.observedAt) <= 120 * 60_000); },
+    },
+  };
+  const at = async (iso: string, pk: string) => {
+    now = new Date(iso);
+    return processWatch(d, watches.get(pk)!);
+  };
+  const trip = () => trips.get(built.trip.tripId)!;
+  return { d, at, trip, watches, provider, setNow: (iso: string) => (now = new Date(iso)) };
+}
+
+describe('watcher scenarios', () => {
+  it('walks on-track → tight → at-risk → missed as fog delays train 1', async () => {
+    const s = setup({
+      live: {
+        [L1]: [
+          run1('2026-12-18T15:00:00Z', 30), run1('2026-12-18T19:00:00Z', 80), run1('2026-12-18T19:30:00Z', 80),
+          run1('2026-12-18T22:00:00Z', 90), run1('2026-12-18T22:05:00Z', 90),
+        ],
+        [L2]: [{ trainNo: '99902', runDate: '2026-12-19', observedAt: '2026-12-19T02:50:00Z', state: 'RUNNING', delayMin: 0, lastStn: 'NDLS', departedStations: { NDLS: '2026-12-19T02:35:00Z' } }],
+      },
+    });
+    expect(s.trip().status!.state).toBe('NOT_STARTED');
+    await s.at('2026-12-18T15:00:00Z', W1);
+    expect(s.trip().status).toMatchObject({ state: 'ON_TRACK', slackMin: 65, delay1Min: 30 });
+    await s.at('2026-12-18T19:00:00Z', W1);
+    expect(s.trip()).toMatchObject({ status: { state: 'ON_TRACK', slackMin: 15 }, candidateState: 'TIGHT', candidateCount: 1 }); // one reading is not enough
+    await s.at('2026-12-18T19:30:00Z', W1);
+    expect(s.trip().status!.state).toBe('TIGHT');
+    await s.at('2026-12-18T22:00:00Z', W1);
+    await s.at('2026-12-18T22:05:00Z', W1);
+    expect(s.trip().status).toMatchObject({ state: 'AT_RISK', slackMin: 5 });
+    // Train 2 leaves while train 1 is still on the way.
+    expect(await s.at('2026-12-19T02:50:00Z', W2)).toBe('MISSED');
+    expect(s.trip().status).toMatchObject({ state: 'MISSED', detection: 'L2_DEPARTED_STATIONS' });
+    // Nothing left to watch for a missed trip.
+    expect(await s.at('2026-12-19T02:55:00Z', W1)).toBe('finished');
+    expect(s.watches.get(W1)!.active).toBe(false);
+  });
+
+  it('marks the trip CANCELLED when train 1 is cancelled', async () => {
+    const s = setup({ live: { [L1]: [run1('2026-12-18T15:00:00Z', 0, { state: 'CANCELLED' })] } });
+    await s.at('2026-12-18T15:00:00Z', W1);
+    expect(s.trip().status).toMatchObject({ state: 'CANCELLED', reason: 'CANCELLED_1' });
+  });
+
+  it('flags stale data when the newest upstream reading is old', async () => {
+    const s = setup({ live: { [L1]: [run1('2026-12-18T15:00:00Z', 10)] } });
+    await s.at('2026-12-18T15:00:00Z', W1);
+    expect(s.trip().status!.stale).toBe(false);
+    await s.at('2026-12-18T16:00:00Z', W1); // still the 15:00 reading; 30-min polling allows 40 min
+    expect(s.trip().status!.stale).toBe(true);
+  });
+
+  it('backs off 15 min on 429 and keeps the trip as it was', async () => {
+    const s = setup({ failures: [{ call: `live:${L1}`, from: '2026-12-18T15:00:00Z', until: '2026-12-18T16:00:00Z', status: 429 }] });
+    const before = s.trip().status;
+    expect(await s.at('2026-12-18T15:02:00Z', W1)).toBe('error 429');
+    expect(s.watches.get(W1)).toMatchObject({ nextPollAt: '2026-12-18T15:20:00.000Z', consecutiveErrors: 1, active: true });
+    expect(s.trip().status).toEqual(before);
+  });
+
+  it('does not call upstream for train 2 until 4 h before it leaves', async () => {
+    const s = setup();
+    expect(await s.at('2026-12-18T15:00:00Z', W2)).toBe('waiting');
+    expect(s.provider.calls).toEqual([]);
+    expect(s.watches.get(W2)!.nextPollAt).toBe('2026-12-18T22:30:00Z');
+  });
+
+  it('polls hourly while the connection is more than 12 h away', async () => {
+    const s = setup();
+    await s.at('2026-12-18T09:00:00Z', W1);
+    expect(s.watches.get(W1)).toMatchObject({ nextPollAt: '2026-12-18T10:00:00Z', last: { state: 'NOT_STARTED', intervalMin: 60 } });
+    expect(s.watches.get(W1)!.last).not.toHaveProperty('raw');
+  });
+
+  it('finishes a watch with no linked trips, and runWatcher only touches due watches', async () => {
+    const s = setup();
+    s.watches.set(W1, { ...s.watches.get(W1)!, linkedTrips: 0 });
+    s.watches.set(W2, { ...s.watches.get(W2)!, nextPollAt: '2026-12-18T22:30:00Z' });
+    s.setNow('2026-12-18T09:00:00Z');
+    expect(await runWatcher(s.d)).toEqual({ checked: 1, errors: 0 });
+    expect(s.watches.get(W1)!.active).toBe(false);
+    expect(s.watches.get(W2)!.version).toBe(1);
+  });
+});

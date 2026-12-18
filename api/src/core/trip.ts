@@ -38,8 +38,8 @@ export function buildTrip(a: {
   const trip: TripItem = {
     tripId: a.tripId, ownerTokenHash: a.ownerTokenHash, version: 1, lang: c.lang, mode: 'LIVE', replay: null, createdAt: nowIso,
     legs: [
-      { trainNo: t1.trainNo, trainName: t1.trainName, runDate: o.leg1RunDate, boardStn: req.leg1.boardStn, toStn: o.arriveStn, schedDepBoard, schedArrChange: o.schedArrChange },
-      { trainNo: t2.trainNo, trainName: t2.trainName, runDate: o.leg2RunDate, fromStn: o.departStn, toStn: req.leg2.alightStn, schedDepChange: o.schedDepChange, schedArrFinal },
+      { trainNo: t1.trainNo, trainName: t1.trainName, runDate: o.leg1RunDate, boardStn: req.leg1.boardStn, toStn: o.arriveStn, schedDepBoard, schedArrChange: o.schedArrChange, stops: t1.stops.map((s) => s.code) },
+      { trainNo: t2.trainNo, trainName: t2.trainName, runDate: o.leg2RunDate, fromStn: o.departStn, toStn: req.leg2.alightStn, schedDepChange: o.schedDepChange, schedArrFinal, stops: t2.stops.map((s) => s.code) },
     ],
     change: { arriveStn: o.arriveStn, departStn: o.departStn, sameStation: o.sameStation, cityGroup: o.cityGroup, baseTransferMin: o.baseTransferMin, mode: o.mode, estimate: o.estimate },
     extraBufferMin: c.extraBufferMin, linkedPnr: c.linkedPnr, ticketStatus2: c.ticketStatus2,

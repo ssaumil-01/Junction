@@ -38,9 +38,10 @@ export function loadSecrets(prefix = process.env.SSM_PREFIX ?? '/cnj', ssm = new
   return secretsPromise;
 }
 
-let deps: Deps | undefined;
+export type LiveDeps = Deps & { db: Db; quotaUsedFrac: () => number };
+let deps: LiveDeps | undefined;
 
-export function liveDeps(): Deps {
+export function liveDeps(): LiveDeps {
   if (deps) return deps;
   const db = new Db(process.env.TABLE_NAME ?? 'cnj-main');
   const clock = systemClock;
@@ -50,8 +51,9 @@ export function liveDeps(): Deps {
     clock,
     ...(process.env.RAILRADAR_BASE_URL ? { baseUrl: process.env.RAILRADAR_BASE_URL } : {}),
     // AP11: count every upstream call; a failed count must never fail the user's request.
-    onCall: () => db.countUpstreamCall(clock.now(), quota).then(() => undefined, () => undefined),
+    onCall: () => db.countUpstreamCall(clock.now(), quota).then((n) => void (used = n), () => undefined),
   });
-  deps = { clock, db, provider, salt: async () => (await loadSecrets()).rateLimitSalt };
+  let used = 0; // this month's upstream calls, as last counted by this container
+  deps = { clock, db, provider, salt: async () => (await loadSecrets()).rateLimitSalt, quotaUsedFrac: () => used / quota };
   return deps;
 }
