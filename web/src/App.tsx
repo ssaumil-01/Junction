@@ -7,6 +7,7 @@ import { ToastProvider } from './lib/ui';
 import { Home } from './pages/Home';
 import { NotFound } from './pages/NotFound';
 import { SetupChange } from './pages/SetupChange';
+import { SetupAlerts } from './pages/SetupAlerts';
 import { SetupOptions } from './pages/SetupOptions';
 import { Trip } from './pages/Trip';
 
@@ -25,6 +26,7 @@ export function App() {
             <Route path="/" element={<Home />} />
             <Route path="/setup/change" element={<SetupChange />} />
             <Route path="/setup/options" element={<SetupOptions />} />
+            <Route path="/setup/alerts" element={<SetupAlerts />} />
             <Route path="/t/:tripId" element={<Trip />} />
             {Tokens && (
               <Route

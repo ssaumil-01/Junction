@@ -39,7 +39,7 @@ export function SetupOptions() {
       saveOwner(c.tripId, c.ownerToken);
       cacheView(c.trip);
       // Plain navigate, batched with the reset: a view transition would render this page once more with an empty draft.
-      navigate(`/t/${c.tripId}`, { replace: true });
+      navigate(`/setup/alerts?t=${c.tripId}`, { replace: true });
       reset();
     } catch (e) {
       const x = e instanceof ApiErr ? e : new ApiErr('INTERNAL', String(e));

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { StatusCard } from '../components/StatusCard';
 import { Timeline } from '../components/Timeline';
 import { ApiErr, getTrip, type TripView } from '../lib/api';
@@ -131,6 +131,12 @@ export function Trip() {
 
       {v.isOwner && (
         <section className="owner">
+          {v.owner && !v.owner.alerts.push && (
+            <p className="alerts-off">
+              {t('alerts_off')}{' '}
+              <Link to={`/setup/alerts?t=${v.tripId}`}>{t('alerts_turn_on')}</Link>
+            </p>
+          )}
           <button type="button" className="btn btn-quiet" onClick={stopWatching}>
             {t('stop_btn')}
           </button>

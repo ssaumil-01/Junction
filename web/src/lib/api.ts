@@ -23,6 +23,7 @@ export type TripView = {
     computedAt: string; dataAsOf?: string; source: 'RailRadar' | 'Replay';
   };
   names: Record<string, string>;
+  owner?: { extraBufferMin: 0 | 15 | 30; linkedPnr: TripChoices['linkedPnr']; ticketStatus2: TripChoices['ticketStatus2']; alerts: { push: boolean; email: boolean } };
   replay: false | { set?: string };
 };
 export type Created = { tripId: string; ownerToken: string; ownerUrl: string; familyUrl: string; trip: TripView };

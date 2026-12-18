@@ -34,6 +34,7 @@ export default defineConfig(({ command, mode }) => {
       react(),
       VitePWA({
         registerType: 'autoUpdate',
+        workbox: { importScripts: ['/push-sw.js'] }, // push + notification click handlers (public/push-sw.js)
         includeAssets: ['favicon.svg', 'fonts/public-sans.woff2'],
         manifest: {
           name: 'Junction: train connection alarm',

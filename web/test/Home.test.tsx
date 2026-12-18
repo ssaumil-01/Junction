@@ -72,6 +72,9 @@ describe('setup', () => {
 
     fireEvent.click(screen.getByLabelText('+15 min (luggage, kids)'));
     fireEvent.click(screen.getByRole('button', { name: 'Start watching' }));
+    expect(await screen.findByRole('heading', { name: 'Turn on alerts' })).toBeTruthy();
+    routes['GET /trips/TRIPaaaaaaaaaaaaaaaaa'] = () => json(view('NOT_STARTED'));
+    fireEvent.click(screen.getByRole('link', { name: 'Go to my status' }));
     expect(await screen.findByRole('heading', { name: "Watching. Trains haven't started yet." })).toBeTruthy();
 
     const create = calls.find((c) => c.url.endsWith('/trips'))!;

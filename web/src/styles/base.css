@@ -721,3 +721,14 @@ legend {
   .toast, .sk { animation: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* Owner row on the status page when this trip has no phone alerts yet. */
+.alerts-off {
+  margin: 0 0 var(--s4);
+}
+.alerts-off a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 650;
+}

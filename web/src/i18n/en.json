@@ -115,5 +115,16 @@
   "undo": "Undo",
   "trip_gone_title": "This trip has ended or was deleted.",
   "trip_gone_body": "Trips are removed after the journey to protect your privacy.",
-  "watch_new": "Watch a new connection"
+  "watch_new": "Watch a new connection",
+
+  "alerts_title": "Turn on alerts",
+  "alerts_text": "We'll tell you only when something changes. Usually 1–4 alerts per trip.",
+  "alerts_btn": "Allow alerts on this phone",
+  "alerts_working": "Turning on…",
+  "alerts_skip": "Go to my status",
+  "alerts_on": "Alerts are on for this trip.",
+  "alerts_blocked": "Alerts are blocked for this site. Open Chrome settings → Site settings → Notifications to allow.",
+  "alerts_unsupported": "This browser can't show alerts. On an iPhone, first add Junction to your Home Screen (Share → Add to Home Screen) and open it from there.",
+  "alerts_off": "Alerts are off on this trip.",
+  "alerts_turn_on": "Turn on alerts"
 }
