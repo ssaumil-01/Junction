@@ -119,3 +119,41 @@ describe('GET /trains/{trainNo}', () => {
     expect(rlKeys[0]).not.toContain('203.0.113.7');
   });
 });
+
+describe('POST /connections/preview', () => {
+  const t2: TrainSchedule = {
+    trainNo: '99932', trainName: 'Test Two', runDays: ['SUN'],
+    stops: [
+      { code: 'LKO', name: 'Lucknow', day: 1, arr: null, dep: '09:00', distanceKm: 0 },
+      { code: 'GKP', name: 'Gorakhpur', day: 1, arr: '14:00', dep: null, distanceKm: 270 },
+    ],
+  };
+  const provider = () => new FakeProvider({ schedules: { '99931': schedule, '99932': t2 } }, clock);
+  const post = (b: unknown) => ({ ...req('POST', '/connections/preview'), body: typeof b === 'string' ? b : JSON.stringify(b) }) as unknown as APIGatewayProxyEventV2;
+  const ok = { leg1: { trainNo: '99931', boardStn: 'NDLS', boardDate: '2026-12-19' }, leg2: { trainNo: '99932', alightStn: 'GKP' } };
+
+  it('returns change options for a real pair of schedules', async () => {
+    const res = await route(post(ok), deps({ provider: provider() }).d);
+    expect(res.statusCode).toBe(200);
+    expect(body(res).options[0]).toMatchObject({ optionId: 'LKO>LKO', sameStation: true, leg1RunDate: '2026-12-19', leg2RunDate: '2026-12-20', schedSlackMin: 125 });
+  });
+
+  it.each([['not json'], ['[]'], ['']])('rejects a bad body %j with VALIDATION', async (b) => {
+    const res = await route(post(b), deps().d);
+    expect(res.statusCode).toBe(400);
+    expect(body(res).error.code).toBe('VALIDATION');
+  });
+
+  it('names the bad field', async () => {
+    const res = await route(post({ ...ok, leg1: { ...ok.leg1, boardDate: '19/12/2026' } }), deps().d);
+    expect(body(res).error).toMatchObject({ code: 'VALIDATION', details: { field: 'leg1.boardDate' } });
+    const res2 = await route(post({ ...ok, leg2: { ...ok.leg2, trainNo: '9993' } }), deps().d);
+    expect(body(res2).error).toMatchObject({ code: 'INVALID_TRAIN_NO', details: { field: 'leg2.trainNo' } });
+  });
+
+  it('passes through a train that does not exist', async () => {
+    const res = await route(post({ ...ok, leg2: { trainNo: '11111', alightStn: 'GKP' } }), deps({ provider: provider() }).d);
+    expect(res.statusCode).toBe(404);
+    expect(body(res).error.message).toBe("We couldn't find train 11111.");
+  });
+});
