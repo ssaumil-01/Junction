@@ -6,6 +6,7 @@ import { previewConnection, type PreviewRequest } from '../core/preview';
 import { buildTrip, tripView, type TripChoices } from '../core/trip';
 import { derivedId, hashToken, IDEMPOTENCY_KEY, newOwnerToken, newTripId, TRIP_ID, tokenMatches } from '../lib/tokens';
 import { UpstreamError, type TrainSchedule } from '../providers/types';
+import { sendToTrip, watchNotice } from '../lib/notify';
 
 type Result = APIGatewayProxyStructuredResultV2;
 
@@ -153,8 +154,11 @@ async function push(id: string, event: APIGatewayProxyEventV2, d: Deps, add: boo
   const p256dh = field(b.keys, 'p256dh', PUSH_KEY, 'keys.p256dh');
   const auth = field(b.keys, 'auth', PUSH_KEY, 'keys.auth');
   const existing = await d.db.listPush(id);
-  if (!existing.some((p) => p.SK === `PUSH#${idHash}`) && existing.length >= MAX_PUSH_PER_TRIP) throw new ApiError('LIMIT_REACHED');
+  const known = existing.some((p) => p.SK === `PUSH#${idHash}`);
+  if (!known && existing.length >= MAX_PUSH_PER_TRIP) throw new ApiError('LIMIT_REACHED');
   await d.db.putPush(id, idHash, { endpoint, p256dh, auth, createdAt: d.clock.now().toISOString() }, trip.expiresAt);
+  // A first alert straight away, so the owner sees that alerts reach this phone. Failure is logged, never fatal.
+  if (!known && trip.status) await sendToTrip(d, trip, watchNotice(trip), idHash);
   return { statusCode: 201 };
 }
 

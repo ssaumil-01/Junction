@@ -25,11 +25,15 @@ function deps(over: { provider?: TrainDataProvider; clock?: Clock; rlCount?: num
   const trips = new Map<string, TripItem>();
   const puts: unknown[][] = [];
   const rlKeys: string[] = [];
+  const sent: { title: string }[] = [];
   const pushes = new Map<string, { SK: string; endpoint: string; p256dh: string; auth: string; createdAt: string }>();
   const d: Deps = {
     clock: over.clock ?? clock,
     provider: over.provider ?? new FakeProvider({ schedules: { '99931': schedule } }, clock),
     salt: async () => 'test-salt',
+    async push(_sub, payload) {
+      sent.push(JSON.parse(payload));
+    },
     db: {
       async getCache<T>(kind: string, key: string) {
         const v = cache.get(`${kind}#${key}`);
@@ -68,7 +72,7 @@ function deps(over: { provider?: TrainDataProvider; clock?: Clock; rlCount?: num
       },
     },
   };
-  return { d, puts, rlKeys, trips, pushes };
+  return { d, puts, rlKeys, trips, pushes, sent };
 }
 
 describe('api router', () => {
@@ -259,7 +263,7 @@ describe('trips', () => {
   });
 
   it('adds, re-adds and removes push subscriptions for the owner only, max 2', async () => {
-    const { d, pushes } = setup();
+    const { d, pushes, sent } = setup();
     const { tripId, ownerToken } = body(await route(ev('POST', '/trips', create), d));
     const own = { 'x-owner-token': ownerToken };
     const sub = (n: number) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/abc${n}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } });
@@ -270,6 +274,7 @@ describe('trips', () => {
     expect((await route(ev('POST', path, sub(1), own), d)).statusCode).toBe(201); // same phone again: no new item
     expect((await route(ev('POST', path, sub(2), own), d)).statusCode).toBe(201);
     expect(pushes.size).toBe(2);
+    expect(sent.map((n) => n.title)).toEqual(['Watching your connection', 'Watching your connection']); // once per new phone
     expect(body(await route(ev('POST', path, sub(3), own), d)).error.code).toBe('LIMIT_REACHED');
     expect(body(await route(ev('GET', `/trips/${tripId}`, undefined, own), d)).owner.alerts.push).toBe(true);
 

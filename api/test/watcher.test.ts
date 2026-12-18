@@ -47,8 +47,17 @@ function setup(script: FakeScript = {}) {
     watches.set(PK, { PK, trainNo: s.trainNo, runDate: s.runDate, version: 1, active: true, nextPollAt: s.nextPollAt, linkedTrips: 1, watchUntil: s.watchUntil, expiresAt: 0 });
   }
   const provider = new FakeProvider(script, clock);
+  const subs = new Map<string, { SK: string; endpoint: string; p256dh: string; auth: string; createdAt: string }>([
+    ['PUSH#abc', { SK: 'PUSH#abc', endpoint: 'https://fcm.googleapis.com/fcm/send/x', p256dh: 'p', auth: 'a', createdAt: '2026-12-18T09:00:00Z' }],
+  ]);
+  const sent: { title: string; body: string; url: string; tag: string }[] = [];
+  let pushStatus = 201;
   const d: WatcherDeps = {
     clock, provider, quotaUsedFrac: () => 0,
+    async push(_sub, payload) {
+      if (pushStatus >= 400) throw Object.assign(new Error('push'), { statusCode: pushStatus });
+      sent.push(JSON.parse(payload));
+    },
     db: {
       async dueWatches(at) { return [...watches.values()].filter((w) => w.active && w.nextPollAt <= at.toISOString()).sort((a, b) => a.nextPollAt.localeCompare(b.nextPollAt)); },
       async getWatch(pk) { return watches.get(pk); },
@@ -67,6 +76,14 @@ function setup(script: FakeScript = {}) {
         return true;
       },
       async putObs(pk, o) { obs.set(pk, [...(obs.get(pk) ?? []), o]); },
+      async claimNotification(id, state, statusVersion, max) {
+        const t = trips.get(id)!;
+        if (t.lastNotifiedState === state || (t.notifyCount ?? 0) >= max) return false;
+        trips.set(id, { ...t, lastNotifiedState: state, lastNotifiedVersion: statusVersion, notifyCount: (t.notifyCount ?? 0) + 1 });
+        return true;
+      },
+      async listPush() { return [...subs.values()]; },
+      async deletePush(_id, idHash) { subs.delete(`PUSH#${idHash}`); },
       async recentObs(pk, at) { return (obs.get(pk) ?? []).filter((o) => at.getTime() - Date.parse(o.observedAt) <= 120 * 60_000); },
     },
   };
@@ -75,7 +92,7 @@ function setup(script: FakeScript = {}) {
     return processWatch(d, watches.get(pk)!);
   };
   const trip = () => trips.get(built.trip.tripId)!;
-  return { d, at, trip, watches, provider, setNow: (iso: string) => (now = new Date(iso)) };
+  return { d, at, trip, watches, provider, sent, subs, failPush: (code: number) => (pushStatus = code), setNow: (iso: string) => (now = new Date(iso)) };
 }
 
 describe('watcher scenarios', () => {
@@ -105,6 +122,19 @@ describe('watcher scenarios', () => {
     // Nothing left to watch for a missed trip.
     expect(await s.at('2026-12-19T02:55:00Z', W1)).toBe('finished');
     expect(s.watches.get(W1)!.active).toBe(false);
+
+    // One alert per real change (not for NOT_STARTED → ON_TRACK), each tagged with the trip so a newer one replaces it.
+    expect(s.sent.map((n) => n.title)).toEqual(['🟡 Connection getting tight', '⚠️ Connection at risk', '⛔ 99902 has left']);
+    expect(s.sent[0]).toMatchObject({ body: 'About 15 min to change at New Delhi. 99901 is 1 hr 20 min late.', url: `/t/${'T'.repeat(21)}`, tag: 'T'.repeat(21) });
+    expect(s.trip()).toMatchObject({ lastNotifiedState: 'MISSED', notifyCount: 3 });
+  });
+
+  it('removes a phone whose subscription is gone (410), keeping the new state', async () => {
+    const s = setup({ live: { [L1]: [{ ...run1('2026-12-18T15:00:00Z', 0), state: 'CANCELLED' }] } });
+    s.failPush(410);
+    await s.at('2026-12-18T15:00:00Z', W1);
+    expect(s.trip()).toMatchObject({ status: { state: 'CANCELLED' }, lastNotifiedState: 'CANCELLED' });
+    expect(s.subs.size).toBe(0);
   });
 
   it('marks the trip CANCELLED when train 1 is cancelled', async () => {

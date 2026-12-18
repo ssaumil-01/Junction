@@ -4,10 +4,12 @@ import { RailRadarProvider } from '../providers/railradar';
 import type { TrainDataProvider } from '../providers/types';
 import { systemClock, type Clock } from './clock';
 import { Db } from './db';
+import { webPushSender, type PushSender } from './notify';
 
 export interface Secrets {
   railradarKey: string;
   rateLimitSalt: string;
+  vapidPrivateKey: string;
 }
 
 /** What handlers need; tests pass fakes. */
@@ -16,21 +18,22 @@ export interface Deps {
   db: Pick<Db, 'getCache' | 'putCache' | 'hitRateLimit' | 'createTrip' | 'getTrip' | 'deleteTrip' | 'listPush' | 'putPush' | 'deletePush' | 'getEmail'>;
   provider: TrainDataProvider;
   salt: () => Promise<string>;
+  push: PushSender;
 }
 
 let secretsPromise: Promise<Secrets> | undefined;
 
-/** Reads /cnj/railradar/apiKey and /cnj/ratelimit/salt once per container. Values are never logged. */
+/** Reads /cnj/railradar/apiKey, /cnj/ratelimit/salt and /cnj/vapid/privateKey once per container. Values are never logged. */
 export function loadSecrets(prefix = process.env.SSM_PREFIX ?? '/cnj', ssm = new SSMClient({})): Promise<Secrets> {
   secretsPromise ??= (async () => {
-    const names = { railradarKey: `${prefix}/railradar/apiKey`, rateLimitSalt: `${prefix}/ratelimit/salt` };
+    const names = { railradarKey: `${prefix}/railradar/apiKey`, rateLimitSalt: `${prefix}/ratelimit/salt`, vapidPrivateKey: `${prefix}/vapid/privateKey` };
     const r = await ssm.send(new GetParametersCommand({ Names: Object.values(names), WithDecryption: true }));
     const get = (n: string) => {
       const v = r.Parameters?.find((p) => p.Name === n)?.Value;
       if (!v) throw new Error(`missing SSM parameter ${n}`);
       return v;
     };
-    return { railradarKey: get(names.railradarKey), rateLimitSalt: get(names.rateLimitSalt) };
+    return { railradarKey: get(names.railradarKey), rateLimitSalt: get(names.rateLimitSalt), vapidPrivateKey: get(names.vapidPrivateKey) };
   })().catch((e) => {
     secretsPromise = undefined; // retry on the next request instead of caching the failure
     throw e;
@@ -54,6 +57,8 @@ export function liveDeps(): LiveDeps {
     onCall: () => db.countUpstreamCall(clock.now(), quota).then((n) => void (used = n), () => undefined),
   });
   let used = 0; // this month's upstream calls, as last counted by this container
-  deps = { clock, db, provider, salt: async () => (await loadSecrets()).rateLimitSalt, quotaUsedFrac: () => used / quota };
+  // VAPID subject: the app's https URL (allowed by RFC 8292), so no personal email ships in config.
+  const push = webPushSender(async () => (await loadSecrets()).vapidPrivateKey, process.env.VAPID_PUBLIC_KEY ?? '', process.env.PUBLIC_APP_URL ?? 'https://junction.amplify.app');
+  deps = { clock, db, provider, push, salt: async () => (await loadSecrets()).rateLimitSalt, quotaUsedFrac: () => used / quota };
   return deps;
 }

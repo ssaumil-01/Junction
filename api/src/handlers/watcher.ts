@@ -6,12 +6,14 @@ import { addMinutes, minutesBetween } from '../core/runDate';
 import { liveDeps } from '../lib/context';
 import type { Clock } from '../lib/clock';
 import { trainPk, type Db, type TripItem, type WatchItem, type WatchLast } from '../lib/db';
+import { MAX_ALERTS_PER_TRIP, noticeFor, sendToTrip, type PushSender } from '../lib/notify';
 import { UpstreamError, type IsoUtc, type LiveStatus, type RiskState, type TrainDataProvider } from '../providers/types';
 
 export interface WatcherDeps {
   clock: Clock;
-  db: Pick<Db, 'dueWatches' | 'updateWatch' | 'getWatch' | 'linkedTripIds' | 'getTrip' | 'updateTrip' | 'putObs' | 'recentObs'>;
+  db: Pick<Db, 'dueWatches' | 'updateWatch' | 'getWatch' | 'linkedTripIds' | 'getTrip' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification' | 'listPush' | 'deletePush'>;
   provider: TrainDataProvider;
+  push: PushSender;
   quotaUsedFrac: () => number;
 }
 
@@ -66,7 +68,21 @@ async function evaluate(d: WatcherDeps, r: Role, mine: LiveStatus, myInterval: n
   const ok = await d.db.updateTrip(trip.tripId, trip.version, {
     status: { ...risk, state: h.state, computedAt: now }, candidateState: h.candidateState ?? h.state, candidateCount: h.candidateCount,
   });
-  return ok ? h.state : null; // lost a race with another writer: the next tick re-evaluates
+  if (!ok) return null; // lost a race with another writer: the next tick re-evaluates
+  if (h.state !== s.state) await alert(d, { ...trip, version: trip.version + 1, status: { ...risk, state: h.state, computedAt: now } });
+  return h.state;
+}
+
+/** Alert the trip's phones about its new state, once (AP8 claim), at most MAX_ALERTS_PER_TRIP times. */
+async function alert(d: WatcherDeps, trip: TripItem): Promise<void> {
+  const state = trip.status!.state;
+  const n = noticeFor(trip, state, trip.lastNotifiedState);
+  try {
+    if (n && (await d.db.claimNotification(trip.tripId, state, trip.version, MAX_ALERTS_PER_TRIP))) await sendToTrip(d, trip, n);
+  } catch (e) {
+    // The new state is already saved; a failed alert must not make the watch poll again.
+    console.error('alert failed', trip.tripId, (e as Error)?.name);
+  }
 }
 
 /** One due watch: fetch the run once, store it, re-evaluate linked trips, schedule the next poll. */
