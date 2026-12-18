@@ -1,0 +1,7 @@
+{
+  "default": 15,
+  "large": {
+    "minutes": 25,
+    "stations": ["NDLS","NZM","DLI","ANVT","HWH","SDAH","CSMT","LTT","MAS","SBC","SC","LKO","CNB","PNBE","PRYJ","BSB","GKP","ADI","BPL","JHS","DDU"]
+  }
+}

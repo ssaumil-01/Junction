@@ -1,0 +1,24 @@
+{
+  "DELHI": {
+    "stations": ["NDLS","DLI","NZM","ANVT","DEE","DSA"],
+    "transfers": [
+      { "a": "NDLS", "b": "DLI",  "metro": 20, "cab": 25 },
+      { "a": "NDLS", "b": "NZM",  "metro": 35, "cab": 35 },
+      { "a": "NDLS", "b": "ANVT", "metro": 45, "cab": 45 },
+      { "a": "NDLS", "b": "DEE",  "metro": 35, "cab": 30 },
+      { "a": "DLI",  "b": "NZM",  "metro": 40, "cab": 40 },
+      { "a": "NZM",  "b": "ANVT", "metro": 40, "cab": 35 },
+      { "a": "DLI",  "b": "ANVT", "metro": 45, "cab": 45 }
+    ]
+  },
+  "MUMBAI":    { "stations": ["CSMT","LTT","BCT","DR","BDTS","TNA","KYN"], "transfers": [] },
+  "KOLKATA":   { "stations": ["HWH","SDAH","KOAA","SHM"], "transfers": [] },
+  "CHENNAI":   { "stations": ["MAS","MS","TBM"], "transfers": [] },
+  "BENGALURU": { "stations": ["SBC","YPR","SMVB","BNC"], "transfers": [] },
+  "HYDERABAD": { "stations": ["SC","HYB","KCG"], "transfers": [] },
+  "LUCKNOW":   { "stations": ["LKO","LJN"], "transfers": [] },
+  "KANPUR":    { "stations": ["CNB","CPA"], "transfers": [] },
+  "PATNA":     { "stations": ["PNBE","RJPB","PPTA"], "transfers": [] },
+  "PRAYAGRAJ": { "stations": ["PRYJ","PRRB"], "transfers": [] },
+  "VARANASI":  { "stations": ["BSB","BSBS","DDU"], "transfers": [] }
+}
