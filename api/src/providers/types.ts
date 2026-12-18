@@ -36,6 +36,8 @@ export interface LiveStatus {
 }
 export interface BoardEntry {
   trainNo: string;
+  runDate?: LocalDate;
+  cancelled?: boolean;
   expectedArr?: IsoUtc;
   expectedDep?: IsoUtc;
   platform?: string;

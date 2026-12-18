@@ -1,0 +1,164 @@
+{
+ "success": true,
+ "data": {
+  "station": {
+   "code": "NDLS",
+   "name": "New Delhi",
+   "city": "Delhi",
+   "elevation_m": 215,
+   "lat": 28.64177,
+   "lng": 77.22027
+  },
+  "window": {
+   "from": "14:37",
+   "to": "20:37",
+   "hoursBack": 2,
+   "hoursAhead": 4
+  },
+  "trains": [
+   {
+    "train": {
+     "number": "12314",
+     "name": "New Delhi - Sealdah Rajdhani Express",
+     "type": "Rajdhani Express",
+     "source": "NDLS",
+     "destination": "SDAH",
+     "runDays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri",
+      "sat",
+      "sun"
+     ]
+    },
+    "stop": {
+     "sequence": 1,
+     "arrival": null,
+     "departure": "16:30",
+     "day": 1,
+     "departureDay": 1,
+     "distance": 0,
+     "isHalt": true,
+     "platform": "13"
+    },
+    "live": {
+     "type": "not-started",
+     "startDate": "2026-12-18",
+     "expectedDepartureTime": "2026-12-18T16:36:00+05:30",
+     "delayMinutes": 6
+    }
+   },
+   {
+    "train": {
+     "number": "64904",
+     "name": "Ghaziabad - Mathura EMU",
+     "type": "EMU",
+     "source": "GZB",
+     "destination": "MTJ",
+     "runDays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri",
+      "sat",
+      "sun"
+     ]
+    },
+    "stop": {
+     "sequence": 8,
+     "arrival": "17:08",
+     "departure": "17:10",
+     "day": 1,
+     "departureDay": 1,
+     "distance": 23.7,
+     "isHalt": true,
+     "platform": "2"
+    },
+    "live": {
+     "type": "upcoming",
+     "startDate": "2026-12-18",
+     "expectedArrivalTime": "2026-12-18T17:18:00+05:30",
+     "expectedDepartureTime": "2026-12-18T17:20:00+05:30",
+     "delayMinutes": 10
+    }
+   },
+   {
+    "train": {
+     "number": "64431",
+     "name": "Ghaziabad - New Delhi EMU",
+     "type": "EMU",
+     "source": "GZB",
+     "destination": "NDLS",
+     "runDays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ]
+    },
+    "stop": {
+     "sequence": 9,
+     "arrival": "17:30",
+     "departure": null,
+     "day": 1,
+     "departureDay": 1,
+     "distance": 24.8,
+     "isHalt": true,
+     "platform": "7"
+    },
+    "live": {
+     "type": "cancelled",
+     "startDate": "2026-12-18",
+     "expectedArrivalTime": "2026-12-18T17:30:00+05:30"
+    }
+   },
+   {
+    "train": {
+     "number": "12926",
+     "name": "Paschim SF Express",
+     "type": "Superfast Express",
+     "source": "ASR",
+     "destination": "BDTS",
+     "runDays": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri",
+      "sat",
+      "sun"
+     ]
+    },
+    "stop": {
+     "sequence": 73,
+     "arrival": "16:20",
+     "departure": "16:35",
+     "day": 1,
+     "departureDay": 1,
+     "distance": 492,
+     "isHalt": true,
+     "platform": "5"
+    },
+    "live": {
+     "type": "departed",
+     "startDate": "2026-12-18",
+     "departedAt": "2026-12-18T16:33:00+05:30",
+     "expectedArrivalTime": "2026-12-18T16:18:00+05:30",
+     "expectedDepartureTime": "2026-12-18T16:33:00+05:30",
+     "delayMinutes": -2
+    }
+   }
+  ],
+  "count": 4
+ },
+ "meta": {
+  "timestamp": "2026-12-18T16:37:16+05:30",
+  "traceId": "0f553373-348e-42d6-a10e-cd6853f47096",
+  "source": "hybrid",
+  "executionTime": 19
+ }
+}

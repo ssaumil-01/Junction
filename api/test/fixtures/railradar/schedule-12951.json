@@ -1,0 +1,147 @@
+{
+ "success": true,
+ "data": {
+  "train": {
+   "number": "12951",
+   "name": "Mumbai Central - New Delhi Tejas Rajdhani Express",
+   "type": "Rajdhani Express",
+   "runDays": [
+    "mon",
+    "tue",
+    "wed",
+    "thu",
+    "fri",
+    "sat",
+    "sun"
+   ],
+   "source": {
+    "code": "MMCT",
+    "name": "Mumbai Central",
+    "lat": 18.970784,
+    "lng": 72.819403
+   },
+   "destination": {
+    "code": "NDLS",
+    "name": "New Delhi",
+    "lat": 28.64177,
+    "lng": 77.22027
+   }
+  },
+  "route": [
+   {
+    "sequence": 1,
+    "station": {
+     "code": "MMCT",
+     "name": "Mumbai Central"
+    },
+    "isHalt": true,
+    "departure": "17:00",
+    "departureDay": 1,
+    "distance": 0,
+    "platform": "1"
+   },
+   {
+    "sequence": 18,
+    "station": {
+     "code": "BVI",
+     "name": "Borivali"
+    },
+    "isHalt": true,
+    "arrival": "17:20",
+    "arrivalDay": 1,
+    "departure": "17:22",
+    "departureDay": 1,
+    "distance": 29.8,
+    "platform": "6"
+   },
+   {
+    "sequence": 59,
+    "station": {
+     "code": "ST",
+     "name": "Surat"
+    },
+    "isHalt": true,
+    "arrival": "19:43",
+    "arrivalDay": 1,
+    "departure": "19:48",
+    "departureDay": 1,
+    "distance": 263.5,
+    "platform": "1"
+   },
+   {
+    "sequence": 83,
+    "station": {
+     "code": "BRC",
+     "name": "Vadodara Jn"
+    },
+    "isHalt": true,
+    "arrival": "21:06",
+    "arrivalDay": 1,
+    "departure": "21:16",
+    "departureDay": 1,
+    "distance": 393.4,
+    "platform": "2"
+   },
+   {
+    "sequence": 120,
+    "station": {
+     "code": "RTM",
+     "name": "Ratlam Jn"
+    },
+    "isHalt": true,
+    "arrival": "00:25",
+    "arrivalDay": 2,
+    "departure": "00:28",
+    "departureDay": 2,
+    "distance": 654,
+    "platform": "5"
+   },
+   {
+    "sequence": 126,
+    "station": {
+     "code": "NAD",
+     "name": "Nagda Jn"
+    },
+    "isHalt": true,
+    "arrival": "01:08",
+    "arrivalDay": 2,
+    "departure": "01:10",
+    "departureDay": 2,
+    "distance": 695.4,
+    "platform": "1"
+   },
+   {
+    "sequence": 153,
+    "station": {
+     "code": "KOTA",
+     "name": "Kota Jn"
+    },
+    "isHalt": true,
+    "arrival": "03:15",
+    "arrivalDay": 2,
+    "departure": "03:20",
+    "departureDay": 2,
+    "distance": 920.8,
+    "platform": "1"
+   },
+   {
+    "sequence": 220,
+    "station": {
+     "code": "NDLS",
+     "name": "New Delhi"
+    },
+    "isHalt": true,
+    "arrival": "08:32",
+    "arrivalDay": 2,
+    "distance": 1386.5,
+    "platform": "3"
+   }
+  ]
+ },
+ "meta": {
+  "timestamp": "2026-12-18T16:37:14+05:30",
+  "traceId": "867b225c-b17a-46d7-8648-466b21a6e935",
+  "source": "database",
+  "executionTime": 11
+ }
+}

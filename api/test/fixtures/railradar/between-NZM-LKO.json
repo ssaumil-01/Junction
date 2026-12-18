@@ -1,0 +1,21 @@
+{
+ "success": true,
+ "data": {
+  "from": {
+   "code": "NZM",
+   "name": "Hazrat Nizamuddin Jn"
+  },
+  "to": {
+   "code": "LKO",
+   "name": "Lucknow Charbagh"
+  },
+  "trains": [],
+  "count": 0
+ },
+ "meta": {
+  "timestamp": "2026-12-18T16:37:17+05:30",
+  "traceId": "2662be47-798f-4a86-8a01-499204f7eb69",
+  "source": "database",
+  "executionTime": 92
+ }
+}
