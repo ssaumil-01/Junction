@@ -42,6 +42,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </main>
       <footer className="footer">
         <p>{t('disclaimer')}</p>
+        <p className="version">v{import.meta.env.VITE_APP_VERSION}</p>
       </footer>
     </div>
   );

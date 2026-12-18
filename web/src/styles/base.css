@@ -739,3 +739,8 @@ legend {
 .alerts-row .alert {
   flex-basis: 100%;
 }
+
+.footer .version {
+  margin-top: var(--s2);
+  font-size: var(--text-sm);
+}

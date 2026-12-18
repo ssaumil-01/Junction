@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 import { loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { execSync } from 'node:child_process';
 
 // Amplify Gen 3 can't set response headers for a plain Vite site, so CSP and referrer policy ship as <meta> tags.
 // Build only: the dev server needs inline scripts for hot reload. (frame-ancestors can't be set from <meta>.)
@@ -22,6 +23,16 @@ function securityMeta(apiUrl: string | undefined): Plugin {
   };
 }
 
+// Short commit id shown in the footer, so we can tell which version a phone is running.
+function appVersion(): string {
+  if (process.env.AWS_COMMIT_ID) return process.env.AWS_COMMIT_ID.slice(0, 7);
+  try {
+    return execSync('git rev-parse --short HEAD').toString().trim();
+  } catch {
+    return 'dev';
+  }
+}
+
 export default defineConfig(({ command, mode }) => {
   const apiUrl = loadEnv(mode, process.cwd()).VITE_API_URL;
   // Amplify sets AWS_APP_ID; fail its build instead of shipping a site that calls itself for the API.
@@ -29,6 +40,7 @@ export default defineConfig(({ command, mode }) => {
     throw new Error('VITE_API_URL is not set. Add it in Amplify → Environment variables.');
   }
   return {
+    define: { 'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion()) },
     plugins: [
       securityMeta(apiUrl),
       react(),
