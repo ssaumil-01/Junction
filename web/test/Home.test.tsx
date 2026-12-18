@@ -137,7 +137,9 @@ describe('trip page', () => {
   const ID = 'TRIPaaaaaaaaaaaaaaaaa';
 
   it('moves the owner key out of the address and sends it with requests', async () => {
-    routes[`GET /trips/${ID}`] = () => json(view('ON_TRACK'));
+    const fresh = view('ON_TRACK');
+    fresh.status = { ...fresh.status, computedAt: new Date().toISOString(), dataAsOf: new Date().toISOString() };
+    routes[`GET /trips/${ID}`] = () => json(fresh);
     window.history.replaceState(null, '', `/t/${ID}#k=${'k'.repeat(32)}`);
     renderApp(`/t/${ID}`);
     expect(await screen.findByRole('heading', { name: 'On track' })).toBeTruthy();
