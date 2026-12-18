@@ -5,11 +5,18 @@
   "scripts": {
     "test": "vitest run",
     "coverage": "vitest run --coverage",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/aws-lambda": "^8.10.165",
+    "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
-    "typescript": "^7.1.2",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2"
   }
 }
