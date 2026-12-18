@@ -35,12 +35,13 @@ function appVersion(): string {
 
 export default defineConfig(({ command, mode }) => {
   const apiUrl = loadEnv(mode, process.cwd()).VITE_API_URL;
+  const version = appVersion();
   // Amplify sets AWS_APP_ID; fail its build instead of shipping a site that calls itself for the API.
   if (command === 'build' && process.env.AWS_APP_ID && !apiUrl) {
     throw new Error('VITE_API_URL is not set. Add it in Amplify → Environment variables.');
   }
   return {
-    define: { 'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion()) },
+    define: { 'import.meta.env.VITE_APP_VERSION': JSON.stringify(version) },
     plugins: [
       securityMeta(apiUrl),
       react(),
@@ -48,7 +49,16 @@ export default defineConfig(({ command, mode }) => {
         registerType: 'autoUpdate',
         injectRegister: false, // registered in main.tsx so an update reloads the page
         // push-sw.js: push + notification click handlers. With injectRegister off the plugin no longer sets skipWaiting/clientsClaim itself.
-        workbox: { importScripts: ['/push-sw.js'], skipWaiting: true, clientsClaim: true },
+        workbox: {
+          importScripts: ['/push-sw.js'],
+          skipWaiting: true,
+          clientsClaim: true,
+          // Amplify's CDN keeps /index.html for a year and ignores the revision query, so a phone could save an old page.
+          // "/" is served no-cache, so the page is saved from there, re-fetched on every build (revision = commit).
+          globPatterns: ['**/*.{js,css}'],
+          additionalManifestEntries: [{ url: '/', revision: version }],
+          navigateFallback: '/',
+        },
         includeAssets: ['favicon.svg', 'fonts/public-sans.woff2'],
         manifest: {
           name: 'Junction: train connection alarm',
