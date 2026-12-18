@@ -56,7 +56,9 @@ export function buildTrip(a: {
   return { trip, watches };
 }
 
-const NTES_URL = 'https://enquiry.indianrail.gov.in/mntes/'; // shortcut: generic NTES page; deep links per train unverified
+// NTES has no per-train link: it loads a train by POST from its own search box (checked 18 Dec 2026),
+// so the UI must tell people to type the train number there.
+const NTES_URL = 'https://enquiry.indianrail.gov.in/mntes/';
 
 export function tripView(trip: TripItem, opts: { isOwner: boolean; now: Date; alerts?: { push: boolean; email: boolean } }) {
   const [l1, l2] = trip.legs;
