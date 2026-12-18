@@ -121,6 +121,15 @@ export function Trip() {
         </p>
       )}
 
+      {v.owner && !v.owner.alerts.push && !final && (
+        <div className="alerts-off">
+          <p>{t('alerts_off')}</p>
+          <Link className="btn btn-small" to={`/setup/alerts?t=${v.tripId}`}>
+            {t('alerts_turn_on')}
+          </Link>
+        </div>
+      )}
+
       {!v.isOwner && (
         <p className="final-eta">
           {t('expected_final', { stn: stn(v.legs[1].toStn, v.names), when: formatWhen(v.legs[1].etaFinal, lang, new Date(now)) })}
@@ -131,12 +140,6 @@ export function Trip() {
 
       {v.isOwner && (
         <section className="owner">
-          {v.owner && !v.owner.alerts.push && (
-            <p className="alerts-off">
-              {t('alerts_off')}{' '}
-              <Link to={`/setup/alerts?t=${v.tripId}`}>{t('alerts_turn_on')}</Link>
-            </p>
-          )}
           <button type="button" className="btn btn-quiet" onClick={stopWatching}>
             {t('stop_btn')}
           </button>
