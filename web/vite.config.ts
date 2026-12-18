@@ -34,7 +34,9 @@ export default defineConfig(({ command, mode }) => {
       react(),
       VitePWA({
         registerType: 'autoUpdate',
-        workbox: { importScripts: ['/push-sw.js'] }, // push + notification click handlers (public/push-sw.js)
+        injectRegister: false, // registered in main.tsx so an update reloads the page
+        // push-sw.js: push + notification click handlers. With injectRegister off the plugin no longer sets skipWaiting/clientsClaim itself.
+        workbox: { importScripts: ['/push-sw.js'], skipWaiting: true, clientsClaim: true },
         includeAssets: ['favicon.svg', 'fonts/public-sans.woff2'],
         manifest: {
           name: 'Junction: train connection alarm',
