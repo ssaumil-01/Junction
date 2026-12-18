@@ -1,0 +1,6 @@
+// Amplify Gen 3 app settings. Install/build/output come from the app (npm install, npm run build, dist, root web).
+{
+  "name": "junction",
+  // client-side routes (/t/:id, /setup/...) get index.html; real files and missing assets keep their own responses
+  "spa_fallback": "/index.html"
+}

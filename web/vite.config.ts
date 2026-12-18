@@ -1,15 +1,36 @@
 import { defineConfig } from 'vitest/config';
-import { loadEnv } from 'vite';
+import { loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// Amplify Gen 3 can't set response headers for a plain Vite site, so CSP and referrer policy ship as <meta> tags.
+// Build only: the dev server needs inline scripts for hot reload. (frame-ancestors can't be set from <meta>.)
+function securityMeta(apiUrl: string | undefined): Plugin {
+  const api = apiUrl ? new URL(apiUrl).origin : '';
+  const csp = [
+    "default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "font-src 'self'",
+    `connect-src 'self' ${api}`.trim(), "manifest-src 'self'", "worker-src 'self'", "object-src 'none'",
+    "base-uri 'self'", "form-action 'self'",
+  ].join('; ');
+  return {
+    name: 'security-meta',
+    apply: 'build',
+    transformIndexHtml: () => [
+      { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: csp }, injectTo: 'head-prepend' },
+      { tag: 'meta', attrs: { name: 'referrer', content: 'no-referrer' }, injectTo: 'head-prepend' },
+    ],
+  };
+}
+
 export default defineConfig(({ command, mode }) => {
+  const apiUrl = loadEnv(mode, process.cwd()).VITE_API_URL;
   // Amplify sets AWS_APP_ID; fail its build instead of shipping a site that calls itself for the API.
-  if (command === 'build' && process.env.AWS_APP_ID && !loadEnv(mode, process.cwd()).VITE_API_URL) {
-    throw new Error('VITE_API_URL is not set. Add it in Amplify → Hosting → Environment variables.');
+  if (command === 'build' && process.env.AWS_APP_ID && !apiUrl) {
+    throw new Error('VITE_API_URL is not set. Add it in Amplify → Environment variables.');
   }
   return {
     plugins: [
+      securityMeta(apiUrl),
       react(),
       VitePWA({
         registerType: 'autoUpdate',
