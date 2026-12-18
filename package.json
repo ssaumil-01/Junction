@@ -2,5 +2,8 @@
   "name": "junction",
   "private": true,
   "workspaces": ["api"],
-  "engines": { "node": ">=22" }
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build:sam": "sam validate --lint && sam build"
+  }
 }
