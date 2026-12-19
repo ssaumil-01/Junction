@@ -15,7 +15,7 @@ export const STATE_TONE: Record<State, 'ok' | 'tight' | 'risk' | 'idle'> = {
 /** The train a CANCELLED / DIVERTED / RESCHEDULED headline is about. */
 export function affectedTrain(v: TripView): string {
   const r = v.status.reason;
-  return r === 'CANCELLED_2' || r === 'RESCHEDULED_2' ? v.legs[1].trainNo : v.legs[0].trainNo;
+  return r === 'CANCELLED_2' || r === 'DIVERTED_2' || r === 'RESCHEDULED_2' ? v.legs[1].trainNo : v.legs[0].trainNo;
 }
 
 export function useStatusText() {
@@ -30,11 +30,13 @@ export function useStatusText() {
       d1: formatDur(v.legs[0].delayMin, lang),
       no: affectedTrain(v),
       time: formatTime(v.legs[1].etd, lang),
+      from: v.names[v.change.departStn] ?? v.change.departStn,
+      to: v.names[v.legs[1].toStn] ?? v.legs[1].toStn,
     };
     if (s.state === 'MISSED') vars.stn = v.names[v.legs[1].toStn] ?? v.legs[1].toStn;
     if (s.state === 'DIVERTED') vars.stn = v.names[v.change.arriveStn] ?? v.change.arriveStn;
     // A range like "700–760 min" is noise; show it only while it is short enough to read at a glance.
-    const lineKey = (s.state === 'ON_TRACK' && s.slackHighMin < 120 ? 'line_ON_TRACK_range' : `line_${s.state}`) as Key;
+    const lineKey = (s.state === 'ON_TRACK' && s.slackHighMin < 120 ? 'line_ON_TRACK_range' : s.reason === 'CANCELLED_1' || s.reason === 'DIVERTED_2' ? `line_${s.reason}` : `line_${s.state}`) as Key;
     return { headline: t(`state_${s.state}` as Key, vars), line: t(lineKey, vars) };
   };
 }

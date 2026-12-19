@@ -752,3 +752,49 @@ legend {
   margin-top: var(--s2);
   font-size: var(--text-sm);
 }
+
+/* Decide-by and later trains (S5 cards, S6, S7). */
+.option,
+.plan-b,
+.rules ul {
+  display: grid;
+  gap: var(--s3);
+}
+.option {
+  justify-items: start;
+  padding: var(--s4);
+  border: 2px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.option h3 {
+  font-size: var(--text-md);
+}
+.decide-main h2 {
+  font-size: var(--text-xl);
+}
+.rules {
+  display: grid;
+  gap: var(--s4);
+}
+.rules ul {
+  gap: var(--s5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hint a {
+  display: inline-block;
+  padding: var(--s3) 0; /* a full-height tap area for a small link */
+}
+a.link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+}
+.owner {
+  display: grid;
+  gap: var(--s3);
+}
+.btn-wide {
+  width: 100%;
+}

@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { AlertsSwitch } from '../components/AlertsSwitch';
+import { BatteryTip } from '../components/BatteryTip';
+import { DecideCard } from '../components/Decide';
 import { EmailAlerts } from '../components/EmailAlerts';
+import { PlanBPreview } from '../components/PlanB';
+import { ShareTrip } from '../components/ShareTrip';
 import { StatusCard } from '../components/StatusCard';
 import { Timeline } from '../components/Timeline';
-import { ApiErr, FINAL, getTrip, refreshTrip, type TripView } from '../lib/api';
+import { ApiErr, FINAL, getTrip, refreshTrip, type State, type TripView } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { cacheView, cachedView, flushDeletes, forgetTrip, markDelete, ownerToken, saveOwner, unmarkDelete } from '../lib/store';
 import { formatDur, formatWhen } from '../lib/time';
@@ -13,6 +17,9 @@ import { stn, useGo, useToast } from '../lib/ui';
 const POLL_MS = 60_000;
 const FRESH_MS = 5 * 60_000; // the server checks the trains again at most this often
 const UNDO_MS = 5_000;
+const IN_DANGER: State[] = ['AT_RISK', 'LIKELY_MISS', 'MISSED', 'CANCELLED', 'DIVERTED'];
+// In these states the traveller is probably not on train 2, so its arrival time would mislead the family.
+const NO_ARRIVAL: State[] = ['LIKELY_MISS', 'MISSED', 'CANCELLED', 'DIVERTED'];
 
 /** Moves the owner token from "#k=..." into storage and out of the address bar (APP_FLOW §1). */
 function takeTokenFromHash(id: string) {
@@ -110,7 +117,12 @@ export function Trip() {
   const asOf = Date.parse(v.status.dataAsOf ?? v.status.computedAt);
   const ageMin = Math.max(0, Math.round((now - asOf) / 60_000));
   const ago = ageMin < 1 ? t('ago_now') : t('ago', { dur: formatDur(ageMin, lang) });
-  const final = FINAL.includes(v.status.state);
+  const { state, reason } = v.status;
+  const final = FINAL.includes(state);
+  // Nothing to decide about a cancelled train 2: its refund is automatic.
+  const decide = v.decideBy?.show && v.decideBy.ruleId !== 'CANCELLED_AUTO';
+  // With train 1 cancelled the traveller may never reach the change, so later trains from there don't help.
+  const planB = IN_DANGER.includes(state) && reason !== 'CANCELLED_1';
 
   function stopWatching() {
     markDelete(tripId);
@@ -136,10 +148,19 @@ export function Trip() {
         </p>
       )}
 
+      {decide && <DecideCard view={v} now={now} />}
+      {planB && <PlanBPreview key={state} view={v} now={now} />}
+      {v.decideBy && !decide && (v.isOwner ? state !== 'DONE' : IN_DANGER.includes(state)) && (
+        <Link to={`/t/${tripId}/decide`} className="link">
+          {t(IN_DANGER.includes(state) ? 'decide_see' : 'decide_link')}
+        </Link>
+      )}
+
       {v.owner && !final && <AlertsSwitch tripId={tripId} on={v.owner.alerts.push} onChanged={() => void refresh()} />}
+      {v.owner?.alerts.push && !final && <BatteryTip />}
       {v.owner && !final && <EmailAlerts tripId={tripId} on={v.owner.alerts.email} onChanged={() => void refresh()} />}
 
-      {!v.isOwner && (
+      {!v.isOwner && !NO_ARRIVAL.includes(state) && (
         <p className="final-eta">
           {t('expected_final', { stn: stn(v.legs[1].toStn, v.names), when: formatWhen(v.legs[1].etaFinal, lang, new Date(now)) })}
         </p>
@@ -149,6 +170,7 @@ export function Trip() {
 
       {v.isOwner && (
         <section className="owner">
+          {!final && <ShareTrip tripId={tripId} />}
           <button type="button" className="btn btn-quiet" onClick={stopWatching}>
             {t('stop_btn')}
           </button>

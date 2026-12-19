@@ -20,11 +20,13 @@ const CASES: [State, Partial<TripView['status']>, string, string, string, string
   ['ON_TRACK', {}, '✅', 'ok', 'On track', 'About 55 min to change at New Delhi (40–70 min).'],
   ['TIGHT', {}, '🟡', 'tight', 'Tight but likely OK', 'About 55 min to change. Be ready to move quickly.'],
   ['AT_RISK', {}, '⚠️', 'risk', 'At risk', 'Only about 55 min to change. Train 1 is 40 min late.'],
-  ['LIKELY_MISS', { slackMin: -12 }, '❌', 'risk', "You'll probably miss train 2", "Train 1 reaches about 12 min after you'd need to."],
-  ['MISSED', {}, '⛔', 'risk', 'Train 2 has left', 'Look for a later train to Bhopal on NTES or at the enquiry counter.'],
+  ['LIKELY_MISS', { slackMin: -12 }, '❌', 'risk', "You'll probably miss train 2", "Train 1 reaches about 12 min after you'd need to. See your options below."],
+  ['MISSED', {}, '⛔', 'risk', 'Train 2 has left', 'See later trains to Bhopal below.'],
   ['DONE', {}, '🎉', 'ok', 'Connection done', "Have a safe journey. We'll delete this trip soon."],
-  ['CANCELLED', { reason: 'CANCELLED_2' }, '🚫', 'risk', 'Train 99902 is cancelled', 'Refunds for cancelled trains are automatic.'],
-  ['DIVERTED', { reason: 'DIVERTED_1' }, '↪️', 'risk', 'Train 99901 is diverted', 'It may not reach New Delhi. Check NTES.'],
+  ['CANCELLED', { reason: 'CANCELLED_2' }, '🚫', 'risk', 'Train 99902 is cancelled', 'Refunds for cancelled trains are automatic. See other trains below.'],
+  ['CANCELLED', { reason: 'CANCELLED_1' }, '🚫', 'risk', 'Train 99901 is cancelled', "The refund for train 1 is automatic. If you can't reach New Delhi another way, decide about train 2 below."],
+  ['DIVERTED', { reason: 'DIVERTED_1' }, '↪️', 'risk', 'Train 99901 is diverted', 'It may not reach New Delhi. Check NTES, and see other trains below.'],
+  ['DIVERTED', { reason: 'DIVERTED_2' }, '↪️', 'risk', 'Train 99902 is diverted', 'It may not stop at New Delhi or Bhopal. Check NTES, and see other trains below.'],
   ['RESCHEDULED', { reason: 'RESCHEDULED_2' }, '🕒', 'tight', 'Train 99902 was rescheduled', "New departure 8:00\u00a0am. We've updated your connection."],
 ];
 

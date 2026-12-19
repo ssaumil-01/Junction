@@ -12,6 +12,16 @@ export type TripChoices = { extraBufferMin: 0 | 15 | 30; linkedPnr: 'YES' | 'NO'
 export type State = 'NOT_STARTED' | 'ON_TRACK' | 'TIGHT' | 'AT_RISK' | 'LIKELY_MISS' | 'MISSED' | 'DONE' | 'CANCELLED' | 'DIVERTED' | 'RESCHEDULED';
 /** Nothing more will change for these trips. */
 export const FINAL: State[] = ['DONE', 'MISSED', 'CANCELLED'];
+/** Refund guidance from the server's rules file. `deadline` is null when there is nothing left to decide. */
+export type DecideBy = {
+  show: boolean; deadline: string | null; deductionPct: number | null; ruleId: string; disclaimer: string;
+  lines: { ruleId: string; text: string; textHi?: string; sourceUrl: string; checkedOn: string; status: string }[];
+};
+export type PlanBTrain = {
+  trainNo: string; trainName: string; fromStn: string; fromName: string; dep: string; arrFinal: string;
+  delayMin: number | null; move: { mode: 'walk' | 'metro' | 'cab'; min: number } | null; irctcUrl: string;
+};
+export type PlanB = { alternatives: PlanBTrain[]; catchUp: unknown[] };
 export type TripView = {
   tripId: string;
   isOwner: boolean;
@@ -26,6 +36,8 @@ export type TripView = {
   };
   names: Record<string, string>;
   owner?: { extraBufferMin: 0 | 15 | 30; linkedPnr: TripChoices['linkedPnr']; ticketStatus2: TripChoices['ticketStatus2']; alerts: { push: boolean; email: boolean } };
+  /** Missing in copies saved on the phone before this existed. */
+  decideBy?: DecideBy;
   replay: false | { set?: string };
 };
 export type Created = { tripId: string; ownerToken: string; ownerUrl: string; familyUrl: string; trip: TripView };
@@ -65,6 +77,7 @@ export const previewConnection = (req: PreviewRequest) => call<Preview>('/connec
 export const createTrip = (req: PreviewRequest, optionId: string, choices: TripChoices, idemKey: string) =>
   call<Created>('/trips', { method: 'POST', body: { ...req, optionId, ...choices }, idemKey });
 export const getTrip = (id: string, ownerToken?: string, signal?: AbortSignal) => call<TripView>(`/trips/${id}`, { ownerToken, signal });
+export const getPlanB = (id: string, signal?: AbortSignal) => call<PlanB>(`/trips/${id}/plan-b`, { signal });
 /** Asks the server to check the trains now (it does so at most every 5 min) and returns the new view. */
 export const refreshTrip = (id: string, ownerToken?: string, signal?: AbortSignal) => call<TripView>(`/trips/${id}/refresh`, { method: 'POST', ownerToken, signal });
 export const deleteTrip = (id: string, ownerToken: string) => call<void>(`/trips/${id}`, { method: 'DELETE', ownerToken });
