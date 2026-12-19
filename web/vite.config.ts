@@ -53,11 +53,24 @@ export default defineConfig(({ command, mode }) => {
           importScripts: ['/push-sw.js'],
           skipWaiting: true,
           clientsClaim: true,
-          // Amplify's CDN keeps /index.html for a year and ignores the revision query, so a phone could save an old page.
-          // "/" is served no-cache, so the page is saved from there, re-fetched on every build (revision = commit).
+          // Amplify's CDN may serve an old copy of every file except "/" (which is no-cache), sw.js included, so a phone can miss
+          // a new version. Opening or reloading therefore always asks the network for the page; the saved copy of "/" is only
+          // for no internet or no answer within 3 s.
           globPatterns: ['**/*.{js,css}'],
-          additionalManifestEntries: [{ url: '/', revision: version }],
-          navigateFallback: '/',
+          // "?saved" keeps the saved copy from answering for "/" itself (saved files are matched before runtimeCaching).
+          additionalManifestEntries: [{ url: '/?saved', revision: version }],
+          navigateFallback: null,
+          runtimeCaching: [{
+            urlPattern: ({ request }) => request.mode === 'navigate',
+            // Copied as text into sw.js, so it can only use what a service worker has.
+            handler: async ({ request }) => {
+              try {
+                return await fetch(request.url, { signal: AbortSignal.timeout(3000) });
+              } catch {
+                return (await caches.match('/', { ignoreSearch: true })) ?? Response.error();
+              }
+            },
+          }],
         },
         includeAssets: ['favicon.svg', 'fonts/public-sans.woff2'],
         manifest: {
