@@ -33,6 +33,7 @@ describe('createTrip (AP1)', () => {
     expect(items[1]!.Put!.Item).toMatchObject({ PK: 'TRAIN#99901#2026-12-18', SK: 'TRIP#V1StGXR8_Z5jdHi6B-myT', legIndex: 0 });
     expect(items[3]!.Update).toMatchObject({ Key: { PK: 'TRAIN#99901#2026-12-18', SK: 'WATCH' } });
     expect(items[3]!.Update!.UpdateExpression).toContain('ADD linkedTrips :one');
+    expect(items[3]!.Update!.UpdateExpression).toContain(' nextPollAt = :np, GSI1SK = :np,'); // due now, even if someone else's plan says tomorrow
     expect(items[3]!.Update!.ExpressionAttributeValues![':exp']).toBe(epoch('2026-12-20T06:00:00Z'));
     expect(items[5]!.Update).toMatchObject({ Key: { PK: 'STATS', SK: 'ACTIVE_TRIPS' }, ExpressionAttributeValues: { ':max': 300 } });
   });

@@ -115,9 +115,9 @@ export class Db implements RateLimitStore {
         Update: {
           TableName: this.table,
           Key: { PK: trainPk(w.trainNo, w.runDate, set), SK: 'WATCH' },
-          // An inactive watch keeps its old (past) nextPollAt, so it is due at once when re-linked.
+          // Due at once even when the run is already watched: its next poll may be hours away (say, as someone else's train 2).
           UpdateExpression:
-            'SET #t = :type, trainNo = :no, runDate = :rd, active = :true, GSI1PK = :watch, nextPollAt = if_not_exists(nextPollAt, :np), GSI1SK = if_not_exists(nextPollAt, :np), watchUntil = if_not_exists(watchUntil, :wu), expiresAt = if_not_exists(expiresAt, :exp), version = if_not_exists(version, :zero) + :one ADD linkedTrips :one',
+            'SET #t = :type, trainNo = :no, runDate = :rd, active = :true, GSI1PK = :watch, nextPollAt = :np, GSI1SK = :np, watchUntil = if_not_exists(watchUntil, :wu), expiresAt = if_not_exists(expiresAt, :exp), version = if_not_exists(version, :zero) + :one ADD linkedTrips :one',
           ExpressionAttributeNames: { '#t': 'type' },
           ExpressionAttributeValues: {
             ':type': 'TrainWatch', ':no': w.trainNo, ':rd': w.runDate, ':true': true, ':watch': 'WATCH', ':np': w.nextPollAt,
