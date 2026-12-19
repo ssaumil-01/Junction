@@ -1,7 +1,7 @@
 // Scheduled every 5 minutes (EventBridge Scheduler). TRD §9: poll per train run, then re-evaluate every linked trip.
 import { applyHysteresis } from '../core/hysteresis';
 import { nextPoll, staleLimitMin } from '../core/polling';
-import { evaluateRisk, trendPerHour } from '../core/risk';
+import { evaluateRisk, leg1Arrived, trendPerHour } from '../core/risk';
 import { addMinutes, minutesBetween } from '../core/runDate';
 import { liveDeps } from '../lib/context';
 import type { Clock } from '../lib/clock';
@@ -18,6 +18,11 @@ export interface WatcherDeps {
   quotaUsedFrac: () => number;
 }
 
+/** What an on-demand refresh needs (the API passes its own deps). */
+export type RefreshDeps = Pick<WatcherDeps, 'clock' | 'provider' | 'push' | 'email'> & {
+  db: Pick<Db, 'updateWatch' | 'getWatch' | 'getTrip' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification' | 'listPush' | 'deletePush' | 'getEmail'>;
+};
+
 const CONCURRENCY = 4;
 const LEG2_LEAD_MIN = 240; // leg 2 is polled from 4 h before it leaves the change station
 const FINAL: RiskState[] = ['DONE', 'MISSED', 'CANCELLED']; // nothing left to watch for these trips
@@ -32,12 +37,17 @@ function roles(w: WatchItem, trips: TripItem[]): Role[] {
   });
 }
 
+const pollLeg2From = (trip: TripItem) => addMinutes(trip.legs[1].schedDepChange as IsoUtc, -LEG2_LEAD_MIN);
+const hasArrived = (trip: TripItem, l: WatchLast | undefined) =>
+  !!leg1Arrived(toLive(l), (trip.legs[0].stops as string[] | undefined) ?? [], String(trip.change.arriveStn));
+
 /** Earliest next poll over the trips still in play; null when none needs this train any more. */
-function plan(roles: Role[], now: IsoUtc, quotaUsedFrac: number) {
+function plan(roles: Role[], last: WatchLast | undefined, now: IsoUtc, quotaUsedFrac: number) {
   let best: { nextPollAt: IsoUtc; intervalMin: number; pollFrom: IsoUtc | undefined } | null = null;
   for (const { trip, leg } of roles) {
     if (FINAL.includes(trip.status!.state)) continue;
-    const pollFrom = leg === 1 ? addMinutes(trip.legs[1].schedDepChange as IsoUtc, -LEG2_LEAD_MIN) : undefined;
+    if (leg === 0 && hasArrived(trip, last)) continue; // nothing left to learn from train 1
+    const pollFrom = leg === 1 ? pollLeg2From(trip) : undefined;
     const p = nextPoll({ now, connectionAt: trip.status!.etd2, ...(pollFrom ? { pollFrom } : {}), quotaUsedFrac });
     if (p && (!best || p.nextPollAt < best.nextPollAt)) best = { ...p, pollFrom };
   }
@@ -46,36 +56,42 @@ function plan(roles: Role[], now: IsoUtc, quotaUsedFrac: number) {
 
 const toLive = (l: WatchLast | undefined): LiveStatus | undefined => (l?.state && l.observedAt ? (l as LiveStatus) : undefined);
 
-async function evaluate(d: WatcherDeps, r: Role, mine: LiveStatus, myInterval: number, trend: number, now: IsoUtc): Promise<RiskState | null> {
-  const { trip, leg } = r;
-  const other = trip.legs[leg === 0 ? 1 : 0];
-  const otherWatch = await d.db.getWatch(trainPk(other.trainNo, other.runDate, trip.replay?.set));
-  const otherLive = toLive(otherWatch?.last);
-  const ch = trip.change as { arriveStn: string; departStn: string };
-  const s = trip.status!;
-  const [live1, live2] = leg === 0 ? [mine, otherLive] : [otherLive, mine];
-  const risk = evaluateRisk({
-    now, arriveStn: ch.arriveStn, departStn: ch.departStn,
-    a1s: trip.legs[0].schedArrChange as IsoUtc, d2s: trip.legs[1].schedDepChange as IsoUtc,
-    requiredTransferMin: s.requiredTransferMin,
-    // Stop codes in route order, stored at create time (for passed/arrived detection).
-    leg1Stops: (trip.legs[0].stops as string[] | undefined) ?? [], leg2Stops: (trip.legs[1].stops as string[] | undefined) ?? [],
-    ...(live1 ? { live1 } : {}), ...(live2 ? { live2 } : {}),
-    ...(leg === 0 ? { trend1PerHour: trend } : {}),
-    // Each leg is polled at its own pace; only call data stale if it is older than the slower plan allows.
-    staleAfterMin: staleLimitMin(Math.max(myInterval, otherWatch?.last?.intervalMin ?? 0)),
-  });
-  const h = applyHysteresis({ state: s.state, candidateState: trip.candidateState ?? null, candidateCount: trip.candidateCount ?? 0 }, risk);
-  const ok = await d.db.updateTrip(trip.tripId, trip.version, {
-    status: { ...risk, state: h.state, computedAt: now }, candidateState: h.candidateState ?? h.state, candidateCount: h.candidateCount,
-  });
-  if (!ok) return null; // lost a race with another writer: the next tick re-evaluates
-  if (h.state !== s.state) await alert(d, { ...trip, version: trip.version + 1, status: { ...risk, state: h.state, computedAt: now } });
-  return h.state;
+async function evaluate(d: RefreshDeps, r: Role, mine: LiveStatus, myInterval: number, trend: number, now: IsoUtc): Promise<RiskState | null> {
+  const { leg } = r;
+  let trip: TripItem | undefined = r.trip;
+  // Both trains of a trip are often polled in the same second. The loser of that race must try again:
+  // dropping its result could lose the last one, e.g. "train 2 has left".
+  for (let attempt = 0; attempt < 3 && trip?.status; attempt++) {
+    const other = trip.legs[leg === 0 ? 1 : 0];
+    const otherWatch = await d.db.getWatch(trainPk(other.trainNo, other.runDate, trip.replay?.set));
+    const otherLive = toLive(otherWatch?.last);
+    const ch = trip.change as { arriveStn: string; departStn: string };
+    const s = trip.status;
+    const [live1, live2] = leg === 0 ? [mine, otherLive] : [otherLive, mine];
+    const risk = evaluateRisk({
+      now, arriveStn: ch.arriveStn, departStn: ch.departStn,
+      a1s: trip.legs[0].schedArrChange as IsoUtc, d2s: trip.legs[1].schedDepChange as IsoUtc,
+      requiredTransferMin: s.requiredTransferMin,
+      // Stop codes in route order, stored at create time (for passed/arrived detection).
+      leg1Stops: (trip.legs[0].stops as string[] | undefined) ?? [], leg2Stops: (trip.legs[1].stops as string[] | undefined) ?? [],
+      ...(live1 ? { live1 } : {}), ...(live2 ? { live2 } : {}),
+      ...(leg === 0 ? { trend1PerHour: trend } : {}),
+      // Each leg is polled at its own pace; only call data stale if it is older than the slower plan allows.
+      staleAfterMin: staleLimitMin(Math.max(myInterval, otherWatch?.last?.intervalMin ?? 0)),
+    });
+    const h = applyHysteresis({ state: s.state, candidateState: trip.candidateState ?? null, candidateCount: trip.candidateCount ?? 0 }, risk);
+    const status = { ...risk, state: h.state, computedAt: now };
+    if (await d.db.updateTrip(trip.tripId, trip.version, { status, candidateState: h.candidateState ?? h.state, candidateCount: h.candidateCount })) {
+      if (h.state !== s.state) await alert(d, { ...trip, version: trip.version + 1, status });
+      return h.state;
+    }
+    trip = await d.db.getTrip(trip.tripId, d.clock.now());
+  }
+  return null;
 }
 
 /** Alert the trip's phones and email about its new state, once (AP8 claim), at most MAX_ALERTS_PER_TRIP times. */
-async function alert(d: WatcherDeps, trip: TripItem): Promise<void> {
+async function alert(d: RefreshDeps, trip: TripItem): Promise<void> {
   const state = trip.status!.state;
   const n = noticeFor(trip, state, trip.lastNotifiedState);
   try {
@@ -86,6 +102,32 @@ async function alert(d: WatcherDeps, trip: TripItem): Promise<void> {
   }
 }
 
+/** Asks upstream about one train run and stores the observation. */
+async function observe(d: RefreshDeps, w: WatchItem, now: IsoUtc): Promise<{ live: LiveStatus; trend: number }> {
+  const live: LiveStatus = { ...(await d.provider.getLive(w.trainNo, w.runDate)) };
+  delete live.raw; // raw upstream JSON never goes to the DB
+  await d.db.putObs(w.PK, live);
+  return { live, trend: trendPerHour(await d.db.recentObs(w.PK, d.clock.now()), now) };
+}
+
+/** On demand, when someone opens a trip: ask about the trains that still matter and re-evaluate this trip now. Upstream errors are thrown. */
+export async function refreshTrip(d: RefreshDeps, trip: TripItem): Promise<void> {
+  const now = d.clock.now().toISOString();
+  const watches = await Promise.all(trip.legs.map((l) => d.db.getWatch(trainPk(l.trainNo, l.runDate, trip.replay?.set))));
+  const legs: (0 | 1)[] = hasArrived(trip, watches[0]?.last) ? [1] : now >= pollLeg2From(trip) ? [0, 1] : [0];
+  const read = await Promise.all(legs.map(async (leg) => {
+    const w = watches[leg];
+    if (!w) return undefined;
+    const intervalMin = w.last?.intervalMin ?? 5;
+    const o = await observe(d, w, now);
+    await d.db.updateWatch(w.PK, w.version, { nextPollAt: w.nextPollAt, consecutiveErrors: 0, last: { ...o.live, intervalMin } });
+    return { leg, intervalMin, ...o };
+  }));
+  // One evaluation is enough: it reads the other train's fresh reading from its watch.
+  const first = read.find((r) => r);
+  if (first) await evaluate(d, { trip, leg: first.leg }, first.live, first.intervalMin, first.trend, now);
+}
+
 /** One due watch: fetch the run once, store it, re-evaluate linked trips, schedule the next poll. */
 export async function processWatch(d: WatcherDeps, w: WatchItem): Promise<string> {
   const now = d.clock.now().toISOString();
@@ -94,7 +136,7 @@ export async function processWatch(d: WatcherDeps, w: WatchItem): Promise<string
 
   const trips = (await Promise.all((await d.db.linkedTripIds(w.PK)).map((id) => d.db.getTrip(id, d.clock.now())))).filter((t): t is TripItem => !!t?.status);
   const rs = roles(w, trips);
-  const p = plan(rs, now, d.quotaUsedFrac());
+  const p = plan(rs, w.last, now, d.quotaUsedFrac());
   if (!p) return finish();
   if (p.pollFrom && now < p.pollFrom) {
     // Leg 2 only, and still more than 4 h before it leaves: wait, without spending an upstream call.
@@ -102,9 +144,9 @@ export async function processWatch(d: WatcherDeps, w: WatchItem): Promise<string
     return 'waiting';
   }
 
-  let live: LiveStatus;
+  let seen: Awaited<ReturnType<typeof observe>>;
   try {
-    live = await d.provider.getLive(w.trainNo, w.runDate);
+    seen = await observe(d, w, now);
   } catch (e) {
     if (!(e instanceof UpstreamError)) throw e;
     // Keep the last observation; trips go stale on their own. Back off harder on 429.
@@ -114,12 +156,9 @@ export async function processWatch(d: WatcherDeps, w: WatchItem): Promise<string
     await d.db.updateWatch(w.PK, w.version, { nextPollAt: at, consecutiveErrors: errors });
     return `error ${e.status}`;
   }
-  const stored: LiveStatus = { ...live };
-  delete stored.raw; // raw upstream JSON never goes to the DB
-  await d.db.putObs(w.PK, stored);
-  const trend = trendPerHour(await d.db.recentObs(w.PK, d.clock.now()), now);
-  const states = await Promise.all(rs.map((r) => evaluate(d, r, stored, p.intervalMin, trend, now)));
-  await d.db.updateWatch(w.PK, w.version, { nextPollAt: p.nextPollAt, consecutiveErrors: 0, last: { ...stored, intervalMin: p.intervalMin } });
+  // Stored before evaluating, so the other train's check in the same tick already sees it.
+  await d.db.updateWatch(w.PK, w.version, { nextPollAt: p.nextPollAt, consecutiveErrors: 0, last: { ...seen.live, intervalMin: p.intervalMin } });
+  const states = await Promise.all(rs.map((r) => evaluate(d, r, seen.live, p.intervalMin, seen.trend, now)));
   return states.join(',');
 }
 

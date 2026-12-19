@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { previewConnection } from '../src/core/preview';
 import { buildTrip } from '../src/core/trip';
 import type { TripItem, WatchItem } from '../src/lib/db';
-import { processWatch, runWatcher, type WatcherDeps } from '../src/handlers/watcher';
+import { processWatch, refreshTrip, runWatcher, type WatcherDeps } from '../src/handlers/watcher';
 import { FakeProvider, type FakeScript } from '../src/providers/fake';
 import type { LiveStatus, TrainSchedule, Weekday } from '../src/providers/types';
 
@@ -158,6 +158,46 @@ describe('watcher scenarios', () => {
     const s = setup({ live: { [L1]: [run1('2026-12-18T15:00:00Z', 0, { state: 'CANCELLED' })] } });
     await s.at('2026-12-18T15:00:00Z', W1);
     expect(s.trip().status).toMatchObject({ state: 'CANCELLED', reason: 'CANCELLED_1' });
+  });
+
+  it('keeps the "train 2 has left" result when both trains are checked in the same second', async () => {
+    const s = setup({
+      live: {
+        [L1]: [run1('2026-12-19T02:50:00Z', 200)],
+        [L2]: [{ trainNo: '99902', runDate: '2026-12-19', observedAt: '2026-12-19T02:50:00Z', state: 'RUNNING', delayMin: 0, lastStn: 'NDLS', departedStations: { NDLS: '2026-12-19T02:35:00Z' } }],
+      },
+    });
+    await Promise.all([s.at('2026-12-19T02:50:00Z', W1), s.at('2026-12-19T02:50:00Z', W2)]);
+    expect(s.trip().status!.state).toBe('MISSED');
+  });
+
+  it('stops asking about train 1 once it has arrived', async () => {
+    const s = setup({ live: { [L1]: [run1('2026-12-19T00:35:00Z', 5, { state: 'ARRIVED', lastStn: 'NDLS' })] } });
+    await s.at('2026-12-19T00:35:00Z', W1);
+    expect(s.trip().status!.state).toBe('ON_TRACK');
+    expect(await s.at('2026-12-19T00:45:00Z', W1)).toBe('finished');
+    expect(s.provider.calls).toEqual([`live:${L1}`]);
+  });
+
+  it('refresh on demand asks only about trains that still matter, and settles a trip whose watch is over', async () => {
+    const s = setup({
+      live: {
+        [L1]: [run1('2026-12-18T15:00:00Z', 10), run1('2026-12-19T00:35:00Z', 5, { state: 'ARRIVED', lastStn: 'NDLS' })],
+        [L2]: [{ trainNo: '99902', runDate: '2026-12-19', observedAt: '2026-12-19T06:00:00Z', state: 'RUNNING', delayMin: 0, lastStn: 'AGC', departedStations: { NDLS: '2026-12-19T02:32:00Z' } }],
+      },
+    });
+    const refreshAt = async (iso: string) => {
+      s.setNow(iso);
+      s.provider.calls.length = 0;
+      await refreshTrip(s.d, s.trip());
+      return s.provider.calls;
+    };
+    expect(await refreshAt('2026-12-18T15:00:00Z')).toEqual([`live:${L1}`]); // train 2 leaves in over 4 h
+    expect(await refreshAt('2026-12-19T00:35:00Z')).toEqual([`live:${L1}`, `live:${L2}`]);
+    expect(s.trip().status!.state).toBe('ON_TRACK');
+    expect(await refreshAt('2026-12-19T06:00:00Z')).toEqual([`live:${L2}`]);
+    expect(s.trip().status!.state).toBe('DONE');
+    expect(s.watches.get(W1)!.nextPollAt).toBe('2026-12-18T09:00:00.000Z'); // the watcher's own plan is untouched
   });
 
   it('flags stale data when the newest upstream reading is old', async () => {

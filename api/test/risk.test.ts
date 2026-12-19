@@ -156,6 +156,13 @@ describe('stale flag and dataAsOf', () => {
     expect(evaluateRisk({ ...base, live1: old })).toMatchObject({ stale: true, dataAsOf: '2026-12-19T21:30:00Z' });
     expect(evaluateRisk({ ...base, live1: old, staleAfterMin: 40 }).stale).toBe(false);
   });
+
+  it('never calls the data old because train 1 arrived hours ago', () => {
+    const now = '2026-12-20T01:30:00Z';
+    const done = run1(0, { state: 'ARRIVED', lastStn: 'NZM', observedAt: '2026-12-19T14:00:00Z' });
+    const l2 = live('99922', { state: 'NOT_STARTED', observedAt: '2026-12-20T01:28:00Z' });
+    expect(evaluateRisk({ ...base, now, live1: done, live2: l2 })).toMatchObject({ stale: false, dataAsOf: '2026-12-20T01:28:00Z' });
+  });
 });
 
 describe('trendPerHour', () => {

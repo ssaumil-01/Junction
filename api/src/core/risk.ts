@@ -52,13 +52,13 @@ function leg2Departed(i: RiskInput, etd2: IsoUtc): { at: IsoUtc; rule: string } 
   return null;
 }
 
-function leg1Arrived(i: RiskInput): string | null {
-  const l = i.live1;
+/** The rule that says train 1 has reached the change station, or null. From then on its data is final. */
+export function leg1Arrived(l: LiveStatus | undefined, stops: string[], arriveStn: string): string | null {
   if (!l) return null;
-  if (l.departedStations?.[i.arriveStn]) return 'L1_DEPARTED_STATIONS';
+  if (l.departedStations?.[arriveStn]) return 'L1_DEPARTED_STATIONS';
   if (l.state === 'ARRIVED') return 'L1_ARRIVED';
-  const at = l.lastStn ? i.leg1Stops.indexOf(l.lastStn) : -1;
-  if (at >= 0 && at >= i.leg1Stops.indexOf(i.arriveStn)) return 'L1_LAST_STN';
+  const at = l.lastStn ? stops.indexOf(l.lastStn) : -1;
+  if (at >= 0 && at >= stops.indexOf(arriveStn)) return 'L1_LAST_STN';
   return null;
 }
 
@@ -71,7 +71,7 @@ export function evaluateRisk(i: RiskInput): RiskResult {
   const rescheduled = !started(l2) && (l2?.rescheduledMin ?? 0) > 0;
   const d2 = started(l2) ? l2!.delayMin : (i.board2DelayMin ?? (rescheduled ? l2!.rescheduledMin! : 0));
 
-  const arrivedRule = leg1Arrived(i);
+  const arrivedRule = leg1Arrived(l1, i.leg1Stops, i.arriveStn);
   const h1 = arrivedRule ? 0 : Math.max(0, minutesBetween(i.now, addMinutes(i.a1s, d1)) / 60);
   const proj1 = d1 + (arrivedRule ? 0 : clamp((i.trend1PerHour ?? 0) * h1 * 0.5, 0, 90));
   const eta1 = addMinutes(i.a1s, proj1);
@@ -102,7 +102,8 @@ export function evaluateRisk(i: RiskInput): RiskResult {
     state = slack >= 30 ? 'ON_TRACK' : slack >= 10 ? 'TIGHT' : slack >= 0 ? 'AT_RISK' : 'LIKELY_MISS';
   }
 
-  const observed = [l1, l2].filter((l): l is LiveStatus => !!l).map((l) => l.observedAt).sort((a, b) => Date.parse(a) - Date.parse(b));
+  // A train that has arrived sends nothing new: its last reading is final, not old.
+  const observed = [arrivedRule ? undefined : l1, l2].filter((l): l is LiveStatus => !!l).map((l) => l.observedAt).sort((a, b) => Date.parse(a) - Date.parse(b));
   const limit = i.staleAfterMin ?? 25;
   return {
     state,

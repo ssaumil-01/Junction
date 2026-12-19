@@ -68,6 +68,7 @@
   "family_banner": "Shared trip · read-only",
   "replay_banner": "Replay of recorded data ({set}). Not live.",
   "offline_banner": "No internet. Showing the last update we got.",
+  "checking_now": "Checking the trains now…",
   "updated": "Updated {ago} · Source: {src}",
   "ago_now": "just now",
   "ago": "{dur} ago",

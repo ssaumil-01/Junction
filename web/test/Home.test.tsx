@@ -151,6 +151,26 @@ describe('trip page', () => {
     expect(screen.getByText('Type 99901 in the search box.')).toBeTruthy();
   });
 
+  it('an old answer triggers a live check, shown as soon as it arrives', async () => {
+    const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    const v = view('ON_TRACK');
+    routes[`GET /trips/${ID}`] = () => json({ ...v, status: { ...v.status, computedAt: at(6), dataAsOf: at(700) } });
+    routes[`POST /trips/${ID}/refresh`] = () => json({ ...v, status: { ...v.status, state: 'TIGHT', computedAt: at(0), dataAsOf: at(0) } });
+    renderApp(`/t/${ID}`);
+    expect(await screen.findByText('Updated just now · Source: RailRadar')).toBeTruthy();
+    expect(calls.filter((c) => c.init.method === 'POST')).toHaveLength(1);
+  });
+
+  it('keeps showing the last answer when the live check fails', async () => {
+    const v = view('ON_TRACK');
+    const old = new Date(Date.now() - 42 * 60_000).toISOString();
+    routes[`GET /trips/${ID}`] = () => json({ ...v, status: { ...v.status, computedAt: old, dataAsOf: old } });
+    routes[`POST /trips/${ID}/refresh`] = () => apiError(503, 'UPSTREAM_UNAVAILABLE');
+    renderApp(`/t/${ID}`);
+    expect(await screen.findByText(/^Updated 42 min ago/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'On track' })).toBeTruthy();
+  });
+
   it('family view: read-only banner, final arrival, no controls', async () => {
     routes[`GET /trips/${ID}`] = () => json(view('TIGHT', { isOwner: false }));
     renderApp(`/t/${ID}`);

@@ -76,7 +76,7 @@ Resources:
     Properties:
       CodeUri: api/
       Handler: api.handler
-      Timeout: 10
+      Timeout: 15 # a refresh may retry RailRadar (3 tries of 3 s)
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - SSMParameterReadPolicy: { ParameterName: cnj/* }

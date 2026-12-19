@@ -82,6 +82,24 @@ function deps(over: { provider?: TrainDataProvider; clock?: Clock; rlCount?: num
       async deleteEmail(id) {
         emails.delete(id);
       },
+      async getWatch(pk) {
+        const [, trainNo, runDate] = pk.split('#') as [string, string, string];
+        return { PK: pk, trainNo, runDate, version: 1, active: true, nextPollAt: '', linkedTrips: 1, watchUntil: '', expiresAt: 0 };
+      },
+      async updateWatch() {
+        return true;
+      },
+      async updateTrip(id, version, fields) {
+        trips.set(id, { ...trips.get(id)!, ...fields, version: version + 1 });
+        return true;
+      },
+      async putObs() {},
+      async recentObs() {
+        return [];
+      },
+      async claimNotification() {
+        return false;
+      },
     },
   };
   return { d, puts, rlKeys, trips, pushes, sent, emails, mailed };
@@ -346,6 +364,28 @@ describe('trips', () => {
     expect(emails.size).toBe(0);
     expect(JSON.stringify(log.mock.calls)).not.toContain('example.com');
     log.mockRestore();
+  });
+
+  it('refresh asks upstream only when our last check is 5 min old, for anyone with the link', async () => {
+    let now = new Date('2026-12-18T09:00:00Z');
+    const { d, rlKeys } = setup();
+    d.clock = { now: () => now };
+    const provider = d.provider as FakeProvider;
+    const { tripId } = body(await route(ev('POST', '/trips', create), d));
+    const live = () => provider.calls.filter((c) => c.startsWith('live:'));
+
+    now = new Date('2026-12-18T09:04:00Z');
+    expect((await route(ev('POST', `/trips/${tripId}/refresh`), d)).statusCode).toBe(200);
+    expect(live()).toEqual([]);
+    now = new Date('2026-12-18T09:05:00Z');
+    const r = body(await route(ev('POST', `/trips/${tripId}/refresh`), d));
+    expect(live()).toEqual(['live:99931#2026-12-19']);
+    expect(r).toMatchObject({ isOwner: false, status: { computedAt: '2026-12-18T09:05:00.000Z' } });
+    expect(rlKeys).toContain(tripId);
+
+    now = new Date('2026-12-18T09:20:00Z');
+    d.provider = { ...provider, getLive: async () => Promise.reject(new UpstreamError(503, 'down')) } as unknown as TrainDataProvider;
+    expect(body(await route(ev('POST', `/trips/${tripId}/refresh`), d)).error.code).toBe('UPSTREAM_UNAVAILABLE');
   });
 
   it('answers TRIP_NOT_FOUND for a malformed id', async () => {

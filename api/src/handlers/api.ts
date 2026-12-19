@@ -6,6 +6,8 @@ import { previewConnection, type PreviewRequest } from '../core/preview';
 import { buildTrip, tripView, type TripChoices } from '../core/trip';
 import { derivedId, hashToken, IDEMPOTENCY_KEY, newOwnerToken, newTripId, TRIP_ID, tokenMatches } from '../lib/tokens';
 import { UpstreamError, type TrainSchedule } from '../providers/types';
+import { minutesBetween } from '../core/runDate';
+import { refreshTrip } from './watcher';
 import { sendToTrip, watchNotice } from '../lib/notify';
 
 type Result = APIGatewayProxyStructuredResultV2;
@@ -128,6 +130,21 @@ async function getTripView(id: string, event: APIGatewayProxyEventV2, d: Deps) {
   return tripView(trip, { isOwner, now, alerts: { push: push.length > 0, email: !!email } });
 }
 
+const FRESH_MIN = 5;
+
+/** POST /trips/{id}/refresh (BACKEND_SCHEMA §3.12): the page calls this when our last check is 5 min old or more. Anyone with the link may. */
+async function refresh(id: string, event: APIGatewayProxyEventV2, d: Deps) {
+  const { trip } = await loadTrip(id, event, d);
+  const now = d.clock.now();
+  const s = trip.status;
+  const over = !s || ['DONE', 'MISSED', 'CANCELLED'].includes(s.state);
+  if (!over && minutesBetween(s.computedAt, now.toISOString()) >= FRESH_MIN) {
+    await checkRateLimit(d.db, id, 'refresh', now); // upstream down: don't hammer it
+    await refreshTrip(d, trip).catch((e) => upstream(e, new ApiError('UPSTREAM_UNAVAILABLE')));
+  }
+  return getTripView(id, event, d);
+}
+
 async function deleteTrip(id: string, event: APIGatewayProxyEventV2, d: Deps): Promise<Result> {
   const { trip, isOwner } = await loadTrip(id, event, d);
   if (!isOwner) throw new ApiError('UNAUTHORIZED');
@@ -226,6 +243,8 @@ export async function route(event: APIGatewayProxyEventV2, d: Deps): Promise<Res
     if (trip && method === 'DELETE') return await deleteTrip(trip[1]!, event, d);
     const sub = /^\/trips\/([^/]+)\/push$/.exec(path);
     if (sub && (method === 'POST' || method === 'DELETE')) return await push(sub[1]!, event, d, method === 'POST');
+    const fresh = method === 'POST' ? /^\/trips\/([^/]+)\/refresh$/.exec(path) : null;
+    if (fresh) return json(200, await refresh(fresh[1]!, event, d));
     const mail = /^\/trips\/([^/]+)\/email$/.exec(path);
     if (mail && (method === 'POST' || method === 'DELETE')) return await email(mail[1]!, event, d, method === 'POST');
     throw new ApiError('NOT_FOUND');

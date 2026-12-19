@@ -63,4 +63,6 @@ export const previewConnection = (req: PreviewRequest) => call<Preview>('/connec
 export const createTrip = (req: PreviewRequest, optionId: string, choices: TripChoices, idemKey: string) =>
   call<Created>('/trips', { method: 'POST', body: { ...req, optionId, ...choices }, idemKey });
 export const getTrip = (id: string, ownerToken?: string, signal?: AbortSignal) => call<TripView>(`/trips/${id}`, { ownerToken, signal });
+/** Asks the server to check the trains now (it does so at most every 5 min) and returns the new view. */
+export const refreshTrip = (id: string, ownerToken?: string, signal?: AbortSignal) => call<TripView>(`/trips/${id}/refresh`, { method: 'POST', ownerToken, signal });
 export const deleteTrip = (id: string, ownerToken: string) => call<void>(`/trips/${id}`, { method: 'DELETE', ownerToken });

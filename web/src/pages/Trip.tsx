@@ -4,13 +4,14 @@ import { AlertsSwitch } from '../components/AlertsSwitch';
 import { EmailAlerts } from '../components/EmailAlerts';
 import { StatusCard } from '../components/StatusCard';
 import { Timeline } from '../components/Timeline';
-import { ApiErr, getTrip, type TripView } from '../lib/api';
+import { ApiErr, getTrip, refreshTrip, type TripView } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { cacheView, cachedView, flushDeletes, forgetTrip, markDelete, ownerToken, saveOwner, unmarkDelete } from '../lib/store';
 import { formatDur, formatWhen } from '../lib/time';
 import { stn, useGo, useToast } from '../lib/ui';
 
 const POLL_MS = 60_000;
+const FRESH_MS = 5 * 60_000; // the server checks the trains again at most this often
 const UNDO_MS = 5_000;
 const FINAL = ['DONE', 'MISSED', 'CANCELLED'];
 
@@ -35,13 +36,27 @@ export function Trip() {
     return { view: cachedView(tripId), gone: false, offline: false };
   });
   const [now, setNow] = useState(Date.now);
+  const [checking, setChecking] = useState(false);
 
   const refresh = useCallback(
     (signal?: AbortSignal) =>
       getTrip(tripId, ownerToken(tripId), signal)
-        .then((view) => {
-          cacheView(view);
-          setLoad({ view, gone: false, offline: false });
+        .then(async (view) => {
+          const show = (v: TripView) => {
+            cacheView(v);
+            setLoad({ view: v, gone: false, offline: false });
+            setNow(Date.now());
+          };
+          show(view); // the saved answer at once, then a live check if that answer is old
+          if (view.replay || FINAL.includes(view.status.state) || Date.now() - Date.parse(view.status.computedAt) < FRESH_MS) return;
+          setChecking(true);
+          try {
+            show(await refreshTrip(tripId, ownerToken(tripId), signal));
+          } catch {
+            // Upstream is down or busy: what is shown stays, with its age. The next minute tries again.
+          } finally {
+            setChecking(false);
+          }
         })
         .catch((e: unknown) => {
           if (signal?.aborted) return;
@@ -115,7 +130,7 @@ export function Trip() {
       <StatusCard view={v} />
 
       <div className="meta">
-        <span>{t('updated', { ago, src: v.status.source })}</span>
+        <span role="status">{checking ? t('checking_now') : t('updated', { ago, src: v.status.source })}</span>
       </div>
       {v.status.stale && !final && (
         <p className="banner" data-tone="tight">
