@@ -31,6 +31,7 @@ export interface LiveStatus {
   stationEtas?: Record<string, IsoUtc>; // if upstream provides
   departedStations?: Record<string, IsoUtc>; // actual departures if provided
   rescheduledMin?: number;
+  /** Stations this run no longer calls at. Empty or missing with state DIVERTED: diverted, skipped stations unknown. */
   divertedSkips?: string[];
   raw?: unknown; // kept only in fixtures, never in DB
 }
@@ -86,6 +87,7 @@ export type RiskReason =
   | 'CANCELLED_1'
   | 'CANCELLED_2'
   | 'DIVERTED_1'
+  | 'DIVERTED_2'
   | 'RESCHEDULED_2'
   | 'SCHEDULE';
 

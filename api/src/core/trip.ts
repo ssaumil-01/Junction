@@ -32,7 +32,7 @@ export function buildTrip(a: {
   const schedArrFinal = stopTimes(findStop(t2, req.leg2.alightStn)!, o.leg2RunDate).arr!;
   const requiredTransferMin = o.baseTransferMin + c.extraBufferMin;
   const risk = evaluateRisk({
-    now: nowIso, arriveStn: o.arriveStn, departStn: o.departStn, a1s: o.schedArrChange, d2s: o.schedDepChange,
+    now: nowIso, arriveStn: o.arriveStn, departStn: o.departStn, toStn: req.leg2.alightStn, a1s: o.schedArrChange, d2s: o.schedDepChange,
     requiredTransferMin, leg1Stops: t1.stops.map((s) => s.code), leg2Stops: t2.stops.map((s) => s.code),
   });
   const trip: TripItem = {
@@ -69,7 +69,7 @@ export function decideFor(trip: TripItem, now: IsoUtc) {
   const s = trip.status!;
   return decideBy({
     now, d2s: l2.schedDepChange as IsoUtc, ticketStatus2: trip.ticketStatus2, linkedPnr: trip.linkedPnr, delay2Min: s.delay2Min, state: s.state,
-    train2Cancelled: s.reason === 'CANCELLED_2',
+    train2Cancelled: s.reason === 'CANCELLED_2', train2Diverted: s.reason === 'DIVERTED_2',
   });
 }
 

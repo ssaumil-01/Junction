@@ -7,6 +7,7 @@ import type { LiveStatus } from '../src/providers/types';
 const base: RiskInput = {
   now: '2026-12-19T22:00:00Z',
   arriveStn: 'NZM',
+  toStn: 'ZZT',
   departStn: 'NDLS',
   a1s: '2026-12-20T00:00:00Z',
   d2s: '2026-12-20T02:00:00Z',
@@ -97,6 +98,14 @@ describe('evaluateRisk: special states', () => {
     expect(evaluateRisk({ ...base, live1: run1(0, { state: 'DIVERTED', divertedSkips: ['NZM'] }) }).state).toBe('DIVERTED');
     expect(evaluateRisk({ ...base, live1: run1(0, { state: 'DIVERTED' }) }).state).toBe('DIVERTED');
     expect(evaluateRisk({ ...base, live1: run1(30, { state: 'DIVERTED', divertedSkips: ['ZZZ'] }) }).state).toBe('ON_TRACK');
+    expect(evaluateRisk({ ...base, live1: live('99921', { state: 'NOT_STARTED', divertedSkips: ['NZM'] }) }).state).toBe('DIVERTED'); // known before it starts
+  });
+
+  it('train 2 diverted past where you get on or off', () => {
+    const at = (divertedSkips: string[]) => evaluateRisk({ ...base, live2: live('99922', { state: 'NOT_STARTED', divertedSkips }) });
+    expect(at([base.departStn])).toMatchObject({ state: 'DIVERTED', reason: 'DIVERTED_2' });
+    expect(at(['ZZT'])).toMatchObject({ state: 'DIVERTED', reason: 'DIVERTED_2' });
+    expect(at(['ZZZ']).state).not.toBe('DIVERTED');
   });
 
   it('MISSED: train 2 actually departed, train 1 not arrived', () => {

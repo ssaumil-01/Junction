@@ -46,6 +46,18 @@ describe('mapLive', () => {
     body.data.status = status;
     expect(mapLive(body, NOW).state).toBe(state);
   });
+  it('a diverted train keeps running, with the stations it skips', () => {
+    const body = fx('live-12951'); // exception shape as seen live for 12245 on 19 Dec 2026
+    body.data.exceptions = [{ type: 'DIVERTED', message: '[Train is Diverted between: A to B]', diverted: { from: { code: 'GDR' }, to: { code: 'MLPM' }, cancelledStationCodes: ['RU'] } }];
+    expect(mapLive(body, NOW)).toMatchObject({ state: mapLive(fx('live-12951'), NOW).state, divertedSkips: ['RU'] });
+    body.data.exceptions = [{ type: 'DIVERTED' }];
+    expect(mapLive(body, NOW).state).toBe('DIVERTED');
+  });
+  it('a cancelled run is stamped now: its last update can be days old', () => {
+    const body = fx('live-12951');
+    Object.assign(body.data, { status: 'cancelled', lastUpdatedAt: '2026-12-01T00:00:00Z' });
+    expect(mapLive(body, NOW).observedAt).toBe(NOW);
+  });
   it('treats a cancellation exception as cancelled', () => {
     const body = fx('live-12951');
     body.data.exceptions = [{ type: 'CANCELLED' }];

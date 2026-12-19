@@ -12,6 +12,8 @@ export interface PlanBTrain {
   arrFinal: IsoUtc;
   /** null = not known yet (the station board only covers the next few hours). */
   delayMin: number | null;
+  /** How to get there when it is not the station train 1 arrives at. */
+  move: { mode: 'walk' | 'metro' | 'cab'; min: number } | null;
   irctcUrl: string;
 }
 export interface PlanBInput {
@@ -44,7 +46,7 @@ export function pickPlanB(i: PlanBInput): PlanBTrain[] {
       if (!t.runDays.includes(weekdayOf(t.runDate)) || out.has(run) || run === `${i.train2.trainNo}#${i.train2.runDate}`) continue;
       const b = i.boards?.[fromStn]?.entries.find((e) => e.trainNo === t.trainNo && (!e.runDate || e.runDate === t.runDate));
       if (b?.cancelled) continue;
-      out.set(run, { trainNo: t.trainNo, trainName: t.trainName, fromStn, fromName: t.fromName, dep: t.dep, arrFinal: t.arr, delayMin: b?.delayMin ?? null, irctcUrl: IRCTC_URL });
+      out.set(run, { trainNo: t.trainNo, trainName: t.trainName, fromStn, fromName: t.fromName, dep: t.dep, arrFinal: t.arr, delayMin: b?.delayMin ?? null, move: change.sameStation ? null : { mode: change.mode, min: change.baseTransferMin }, irctcUrl: IRCTC_URL });
     }
   }
   const at = (t: PlanBTrain) => Date.parse(t.arrFinal) + (t.delayMin ?? 0) * 60_000;

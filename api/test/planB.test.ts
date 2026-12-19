@@ -34,6 +34,7 @@ describe('pickPlanB', () => {
     const nzm = { fromStn: 'NZM', trains: [t('99920', '03:40', '08:00', { fromName: 'Nizamuddin' }), t('99921', '04:30', '09:00', { fromName: 'Nizamuddin' })] };
     const found = [{ fromStn: 'NDLS', trains: [t('99921', '04:00', '09:00')] }, nzm];
     expect(pickPlanB(input([], { found })).map((x) => `${x.trainNo} ${x.fromStn}`)).toEqual(['99921 NDLS']); // 45 min to reach NZM
+    expect(pickPlanB(input([], { found: [nzm] }))[0]).toMatchObject({ trainNo: '99921', move: { mode: 'metro', min: 45 } });
   });
 
   it('counts from now once train 1 has long arrived', () => {

@@ -6,6 +6,8 @@ export interface RiskInput {
   now: IsoUtc;
   arriveStn: string;
   departStn: string;
+  /** Where the traveller leaves train 2. */
+  toStn: string;
   /** Leg 1 scheduled arrival at arriveStn. */
   a1s: IsoUtc;
   /** Leg 2 scheduled departure from departStn. */
@@ -25,6 +27,9 @@ export interface RiskInput {
 }
 
 const started = (l?: LiveStatus) => l?.state === 'RUNNING' || l?.state === 'ARRIVED' || l?.state === 'DIVERTED';
+/** Diverted past one of these stations, or diverted without saying which stations it skips. */
+const skips = (l: LiveStatus | undefined, ...stns: string[]) =>
+  !!l && (l.divertedSkips ? stns.some((s) => l.divertedSkips!.includes(s)) : l.state === 'DIVERTED');
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
 /** Delay growth per hour from observations in the last 120 min (needs >= 2), else 0. */
@@ -85,13 +90,15 @@ export function evaluateRisk(i: RiskInput): RiskResult {
   let detection: string | undefined;
 
   const departed = leg2Departed(i, etd2);
-  const skipsChange = l1?.state === 'DIVERTED' && (!l1.divertedSkips || l1.divertedSkips.includes(i.arriveStn));
   if (l1?.state === 'CANCELLED' || l2?.state === 'CANCELLED') {
     state = 'CANCELLED';
     reason = l1?.state === 'CANCELLED' ? 'CANCELLED_1' : 'CANCELLED_2';
-  } else if (skipsChange) {
+  } else if (skips(l1, i.arriveStn)) {
     state = 'DIVERTED';
     reason = 'DIVERTED_1';
+  } else if (skips(l2, i.departStn) || (!departed && skips(l2, i.toStn))) {
+    state = 'DIVERTED';
+    reason = 'DIVERTED_2';
   } else if (departed) {
     detection = departed.rule + (arrivedRule ? `+${arrivedRule}` : '');
     const inTime = arrivedRule && minutesBetween(eta1, departed.at) >= T;

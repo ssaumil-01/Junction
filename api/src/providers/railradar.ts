@@ -55,9 +55,13 @@ export function mapSchedule(body: any): TrainSchedule {
   return { trainNo: String(d.train.number), trainName: d.train.name, runDays: weekdays(d.train.runDays), stops };
 }
 
+const skipped = (e: any): string[] => e?.diverted?.cancelledStationCodes ?? e?.cancelledStationCodes ?? [];
+
 function liveState(status: string, exceptions: any[]): LiveState {
-  const ex = exceptions.map((e) => String(e?.type ?? e?.kind ?? '').toLowerCase());
-  // shortcut: exception shape unverified (none in the 18 Dec recordings); matches on a type/kind string
+  // Seen live on 19 Dec 2026: {type:'CANCELLED'} and {type:'DIVERTED', diverted:{cancelledStationCodes}}.
+  // When the skipped stations are known the train is otherwise a normal one: they travel in divertedSkips.
+  // shortcut: a partly cancelled or short-terminated run has not been seen yet; without station codes it counts as fully cancelled
+  const ex = exceptions.filter((e) => !skipped(e).length).map((e) => String(e?.type ?? '').toLowerCase());
   if (ex.some((t) => t.includes('cancel'))) return 'CANCELLED';
   if (ex.some((t) => t.includes('divert'))) return 'DIVERTED';
   const s = status.toLowerCase();
@@ -69,7 +73,7 @@ function liveState(status: string, exceptions: any[]): LiveState {
   return 'UNKNOWN';
 }
 
-/** `now` stamps not-started trains: their lastUpdatedAt can be hours old though the data is current. */
+/** `now` stamps not-started and cancelled trains: their lastUpdatedAt can be hours old though the data is current. */
 export function mapLive(body: any, now: IsoUtc): LiveStatus {
   const d = body.data;
   const state = liveState(String(d.status ?? ''), d.exceptions ?? []);
@@ -88,13 +92,15 @@ export function mapLive(body: any, now: IsoUtc): LiveStatus {
   const out: LiveStatus = {
     trainNo: String(d.trainNumber),
     runDate: d.startDate,
-    observedAt: state === 'NOT_STARTED' || !d.lastUpdatedAt ? now : toUtc(d.lastUpdatedAt),
+    observedAt: state === 'NOT_STARTED' || state === 'CANCELLED' || !d.lastUpdatedAt ? now : toUtc(d.lastUpdatedAt),
     state,
     delayMin: Number(d.delayMinutes ?? d.currentLocation?.delayMinutes ?? 0),
     stationEtas,
     departedStations: state === 'NOT_STARTED' ? {} : departedStations,
   };
   if (state !== 'NOT_STARTED' && lastStn) out.lastStn = lastStn;
+  const skips = (d.exceptions ?? []).flatMap(skipped);
+  if (skips.length) out.divertedSkips = skips;
   return out;
 }
 
@@ -183,7 +189,13 @@ export class RailRadarProvider implements TrainDataProvider {
 
   async getLive(trainNo: string, runDate: LocalDate): Promise<LiveStatus> {
     this.check(TRAIN_NO.test(trainNo) && DATE.test(runDate), 'train number or date');
-    return mapLive(await this.get('live', `${trainNo}#${runDate}`, `/trains/${trainNo}/live?date=${runDate}`), this.now());
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped upstream JSON
+    const body = (await this.get('live', `${trainNo}#${runDate}`, `/trains/${trainNo}/live?date=${runDate}`)) as any;
+    const live = mapLive(body, this.now());
+    const { status, exceptions } = body.data;
+    // Rare cases (cancelled, diverted, wording we don't know): keep the upstream words in the log.
+    if (exceptions?.length || live.state === 'UNKNOWN') console.log(JSON.stringify({ msg: 'unusual live data', trainNo, runDate, status, mapped: live.state, exceptions }).slice(0, 2000));
+    return live;
   }
 
   async getStationBoard(stationCode: string): Promise<StationBoard> {

@@ -82,7 +82,7 @@ async function evaluate(d: RefreshDeps, r: Role, mine: LiveStatus, myInterval: n
     const s = trip.status;
     const [live1, live2] = leg === 0 ? [mine, otherLive] : [otherLive, mine];
     const risk = evaluateRisk({
-      now, arriveStn: ch.arriveStn, departStn: ch.departStn,
+      now, arriveStn: ch.arriveStn, departStn: ch.departStn, toStn: String(trip.legs[1].toStn),
       a1s: trip.legs[0].schedArrChange as IsoUtc, d2s: trip.legs[1].schedDepChange as IsoUtc,
       requiredTransferMin: s.requiredTransferMin,
       // Stop codes in route order, stored at create time (for passed/arrived detection).
@@ -110,7 +110,7 @@ async function alert(d: RefreshDeps, trip: TripItem): Promise<void> {
   const { state, reason } = trip.status!;
   try {
     if (!noticeFor(trip, state, trip.lastNotifiedState) || !(await d.db.claimNotification(trip.tripId, state, trip.version, MAX_ALERTS_PER_TRIP))) return;
-    const wantsNext = state === 'LIKELY_MISS' || state === 'MISSED' || reason === 'CANCELLED_2';
+    const wantsNext = state === 'LIKELY_MISS' || state === 'MISSED' || reason === 'CANCELLED_2' || reason === 'DIVERTED_2';
     const next = wantsNext ? (await findPlanB(d, trip).catch(() => []))[0] : undefined; // no list: the alert still goes out
     const n = noticeFor(trip, state, trip.lastNotifiedState, next)!;
     await Promise.all([sendToTrip(d, trip, n), emailTrip(d, trip, n)]);
