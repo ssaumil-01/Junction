@@ -94,6 +94,7 @@ function deps(over: { provider?: TrainDataProvider; clock?: Clock; rlCount?: num
         return true;
       },
       async putObs() {},
+      async replayFrames() { return []; },
       async recentObs() {
         return [];
       },

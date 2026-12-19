@@ -10,6 +10,7 @@ import { minutesBetween } from '../core/runDate';
 import { changeTrip, refreshTrip } from './watcher';
 import { sendToTrip, watchNotice } from '../lib/notify';
 import { findPlanB } from '../lib/planB';
+import { forTrip } from '../lib/replay';
 
 type Result = APIGatewayProxyStructuredResultV2;
 
@@ -117,17 +118,17 @@ async function createTrip(event: APIGatewayProxyEventV2, d: Deps): Promise<Resul
   });
 }
 
-/** A live trip, and whether the caller holds its owner token. */
+/** A stored trip, whether the caller holds its owner token, and the deps to read it with (`td`: recorded data for a replay). */
 async function loadTrip(id: string, event: APIGatewayProxyEventV2, d: Deps) {
   if (!TRIP_ID.test(id)) throw new ApiError('TRIP_NOT_FOUND');
   const trip = await d.db.getTrip(id, d.clock.now());
   if (!trip) throw new ApiError('TRIP_NOT_FOUND');
-  return { trip, isOwner: tokenMatches(event.headers?.['x-owner-token'], trip.ownerTokenHash) };
+  return { trip, td: forTrip(d, trip.replay), isOwner: tokenMatches(event.headers?.['x-owner-token'], trip.ownerTokenHash) };
 }
 
 async function getTripView(id: string, event: APIGatewayProxyEventV2, d: Deps) {
-  const { trip, isOwner } = await loadTrip(id, event, d);
-  const now = d.clock.now();
+  const { trip, isOwner, td } = await loadTrip(id, event, d);
+  const now = td.clock.now();
   if (!isOwner) return tripView(trip, { isOwner, now });
   const [push, email] = await Promise.all([d.db.listPush(id), d.db.getEmail(id, now)]);
   return tripView(trip, { isOwner, now, alerts: { push: push.length > 0, email: !!email } });
@@ -137,33 +138,33 @@ const FRESH_MIN = 5;
 
 /** POST /trips/{id}/refresh (BACKEND_SCHEMA §3.12): the page calls this when our last check is 5 min old or more. Anyone with the link may. */
 async function refresh(id: string, event: APIGatewayProxyEventV2, d: Deps) {
-  const { trip } = await loadTrip(id, event, d);
-  const now = d.clock.now();
+  const { trip, td } = await loadTrip(id, event, d);
+  const now = td.clock.now();
   const s = trip.status;
   const over = !s || ['DONE', 'MISSED', 'CANCELLED'].includes(s.state);
   if (!over && minutesBetween(s.computedAt, now.toISOString()) >= FRESH_MIN) {
-    await checkRateLimit(d.db, id, 'refresh', now); // upstream down: don't hammer it
-    await refreshTrip(d, trip).catch((e) => upstream(e, new ApiError('UPSTREAM_UNAVAILABLE')));
+    await checkRateLimit(d.db, id, 'refresh', d.clock.now()); // upstream down: don't hammer it
+    await refreshTrip(td, trip).catch((e) => upstream(e, new ApiError('UPSTREAM_UNAVAILABLE')));
   }
   return getTripView(id, event, d);
 }
 
 /** GET /trips/{id}/plan-b (BACKEND_SCHEMA §3.13). Anyone with the link may. catchUp is task 4.11. */
 async function planB(id: string, event: APIGatewayProxyEventV2, d: Deps) {
-  const { trip } = await loadTrip(id, event, d);
+  const { trip, td } = await loadTrip(id, event, d);
   await limitIp(event, d, 'trains');
-  return { alternatives: await findPlanB(d, trip).catch((e) => upstream(e, new ApiError('UPSTREAM_UNAVAILABLE'))), catchUp: [] };
+  return { alternatives: await findPlanB(td, trip).catch((e) => upstream(e, new ApiError('UPSTREAM_UNAVAILABLE'))), catchUp: [] };
 }
 
 /** PATCH /trips/{id} (BACKEND_SCHEMA §3.8), owner only: any of the answers given when the trip was made. */
 async function patchTrip(id: string, event: APIGatewayProxyEventV2, d: Deps) {
   const b = readBody(event);
-  const { isOwner } = await loadTrip(id, event, d);
+  const { isOwner, td } = await loadTrip(id, event, d);
   if (!isOwner) throw new ApiError('UNAUTHORIZED');
   const all = readChoices(b);
   const changes = Object.fromEntries(Object.entries(all).filter(([k]) => b[k] !== undefined));
   if (!Object.keys(changes).length) throw new ApiError('VALIDATION');
-  if (!(await changeTrip(d, id, changes))) throw new ApiError('INTERNAL');
+  if (!(await changeTrip(td, id, changes))) throw new ApiError('INTERNAL');
   return getTripView(id, event, d);
 }
 

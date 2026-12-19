@@ -9,7 +9,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "build:sam": "sam validate --lint && sam build"
+    "build:sam": "sam validate --lint && sam build",
+    "replay": "esbuild scripts/create-replay-trip.ts --bundle --platform=node --format=esm --outfile=api/node_modules/.cache/replay.mjs --external:@aws-sdk/* --external:web-push --log-level=error && node api/node_modules/.cache/replay.mjs"
   },
   "overrides": {
     "react": "^18.3.1",

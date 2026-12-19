@@ -9,10 +9,10 @@ import { PlanBPreview } from '../components/PlanB';
 import { ShareTrip } from '../components/ShareTrip';
 import { StatusCard } from '../components/StatusCard';
 import { Timeline } from '../components/Timeline';
-import { ApiErr, FINAL, getTrip, patchTrip, refreshTrip, type State, type TripView } from '../lib/api';
+import { ApiErr, FINAL, getTrip, patchTrip, refreshTrip, replayMs, type State, type TripView } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { cacheView, cachedView, flushDeletes, forgetTrip, markDelete, ownerToken, saveOwner, unmarkDelete } from '../lib/store';
-import { formatDur, formatWhen } from '../lib/time';
+import { formatDate, formatDur, formatWhen } from '../lib/time';
 import { stn, useGo, useToast } from '../lib/ui';
 
 const POLL_MS = 60_000;
@@ -42,20 +42,21 @@ export function Trip() {
     takeTokenFromHash(tripId);
     return { view: cachedView(tripId), gone: false, offline: false };
   });
-  const [now, setNow] = useState(Date.now);
+  const [clock, setClock] = useState(Date.now);
+  const now = clock - replayMs(load.view);
   const [checking, setChecking] = useState(true); // true on open: never show a saved age before we have asked
 
   const show = useCallback((v: TripView) => {
     cacheView(v);
     setLoad({ view: v, gone: false, offline: false });
-    setNow(Date.now());
+    setClock(Date.now());
   }, []);
   const refresh = useCallback(
     (signal?: AbortSignal) =>
       getTrip(tripId, ownerToken(tripId), signal)
         .then(async (view) => {
           show(view); // the saved answer at once, then a live check if that answer is old
-          if (view.replay || FINAL.includes(view.status.state) || Date.now() - Date.parse(view.status.computedAt) < FRESH_MS) return;
+          if (FINAL.includes(view.status.state) || Date.now() - replayMs(view) - Date.parse(view.status.computedAt) < FRESH_MS) return;
           setChecking(true);
           try {
             show(await refreshTrip(tripId, ownerToken(tripId), signal));
@@ -78,7 +79,7 @@ export function Trip() {
     const ac = new AbortController();
     void refresh(ac.signal);
     const tick = setInterval(() => {
-      setNow(Date.now());
+      setClock(Date.now());
       if (document.visibilityState === 'visible') void refresh(ac.signal);
     }, POLL_MS);
     const onShow = () => document.visibilityState === 'visible' && void refresh(ac.signal);
@@ -149,7 +150,7 @@ export function Trip() {
 
   return (
     <>
-      {v.replay && <p className="banner" data-tone="tight">{t('replay_banner', { set: v.replay.set ?? '' })}</p>}
+      {v.replay && <p className="banner" data-tone="tight">{t('replay_banner', { date: formatDate(v.legs[1].runDate, lang) })}</p>}
       {!v.isOwner && <p className="banner">{t('family_banner')}</p>}
       {load.offline && <p className="banner" data-tone="tight">{t('offline_banner')}</p>}
 

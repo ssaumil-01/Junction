@@ -1,4 +1,4 @@
-import { ApiErr, deleteTrip, type TripView } from './api';
+import { ApiErr, deleteTrip, replayMs, type TripView } from './api';
 
 // Everything this phone knows about its trips lives in localStorage (APP_FLOW §1). Storage can be blocked
 // (private mode, full disk): then nothing is kept, but the app still works for this visit.
@@ -65,7 +65,7 @@ export function myTrips(now = Date.now()): TripView[] {
     if (pending.has(id)) continue;
     const v = cachedView(id);
     if (!v) continue;
-    if (Date.parse(v.legs[1].etaFinal) + KEEP_AFTER_MS < now) {
+    if (Date.parse(v.legs[1].etaFinal) + KEEP_AFTER_MS < now - replayMs(v)) {
       [OWNER, VIEW, DEL].forEach((k) => del(k + id)); // no ping: this runs while a list renders
       continue;
     }

@@ -121,7 +121,7 @@ export class Db implements RateLimitStore {
           ExpressionAttributeNames: { '#t': 'type' },
           ExpressionAttributeValues: {
             ':type': 'TrainWatch', ':no': w.trainNo, ':rd': w.runDate, ':true': true, ':watch': 'WATCH', ':np': w.nextPollAt,
-            ':wu': w.watchUntil, ':exp': epoch(w.watchUntil) + 86_400, ':zero': 0, ':one': 1,
+            ':wu': w.watchUntil, ':exp': Math.max(epoch(w.watchUntil) + 86_400, trip.expiresAt), ':zero': 0, ':one': 1,
           },
         },
       })),
@@ -243,7 +243,7 @@ export class Db implements RateLimitStore {
   async putObs(watchPk: string, o: LiveStatus): Promise<void> {
     await this.doc.send(new PutCommand({
       TableName: this.table,
-      Item: { PK: watchPk, SK: `OBS#${o.observedAt}`, type: 'Obs', observedAt: o.observedAt, delayMin: o.delayMin, lastStn: o.lastStn, status: o.state, expiresAt: epoch(o.observedAt) + 3 * 86_400 },
+      Item: { PK: watchPk, SK: `OBS#${o.observedAt}`, type: 'Obs', observedAt: o.observedAt, delayMin: o.delayMin, lastStn: o.lastStn, status: o.state, live: o, expiresAt: epoch(o.observedAt) + 3 * 86_400 },
     }));
   }
 

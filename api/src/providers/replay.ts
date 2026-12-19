@@ -42,7 +42,9 @@ export class ReplayProvider implements TrainDataProvider {
 
   async getLive(trainNo: string, runDate: LocalDate): Promise<LiveStatus> {
     const f = await this.frame('live', `${trainNo}#${runDate}`);
-    return mapLive(f.body, f.observedAt);
+    // The watcher's own saved readings are already mapped; raw upstream responses are not.
+    const { reading } = f.body as { reading?: Pick<LiveStatus, 'state' | 'delayMin'> };
+    return reading ? { ...reading, trainNo, runDate, observedAt: f.observedAt } : mapLive(f.body, f.observedAt);
   }
 
   async getStationBoard(stationCode: string): Promise<StationBoard> {

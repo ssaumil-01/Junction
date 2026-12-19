@@ -8,13 +8,14 @@ import { decideFor, type TripChoices } from '../core/trip';
 import { liveDeps } from '../lib/context';
 import type { Clock } from '../lib/clock';
 import { findPlanB } from '../lib/planB';
+import { forTrip } from '../lib/replay';
 import { trainPk, type Db, type TripItem, type WatchItem, type WatchLast } from '../lib/db';
 import { emailTrip, MAX_ALERTS_PER_TRIP, noticeFor, reminderNotice, sendToTrip, type EmailSender, type PushSender } from '../lib/notify';
 import { UpstreamError, type IsoUtc, type LiveStatus, type RiskResult, type RiskState, type TrainDataProvider } from '../providers/types';
 
 export interface WatcherDeps {
   clock: Clock;
-  db: Pick<Db, 'dueWatches' | 'updateWatch' | 'getWatch' | 'linkedTripIds' | 'getTrip' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification' | 'claimReminder' | 'listPush' | 'deletePush' | 'getEmail' | 'getCache' | 'putCache'>;
+  db: Pick<Db, 'dueWatches' | 'updateWatch' | 'getWatch' | 'linkedTripIds' | 'getTrip' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification' | 'claimReminder' | 'listPush' | 'deletePush' | 'getEmail' | 'getCache' | 'putCache' | 'replayFrames'>;
   provider: TrainDataProvider;
   push: PushSender;
   email: EmailSender;
@@ -23,7 +24,7 @@ export interface WatcherDeps {
 
 /** What an on-demand refresh needs (the API passes its own deps). */
 export type RefreshDeps = Pick<WatcherDeps, 'clock' | 'provider' | 'push' | 'email'> & {
-  db: Pick<Db, 'updateWatch' | 'getWatch' | 'getTrip' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification' | 'claimReminder' | 'listPush' | 'deletePush' | 'getEmail' | 'getCache' | 'putCache'>;
+  db: Pick<Db, 'updateWatch' | 'getWatch' | 'getTrip' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification' | 'claimReminder' | 'listPush' | 'deletePush' | 'getEmail' | 'getCache' | 'putCache' | 'replayFrames'>;
 };
 
 const CONCURRENCY = 4;
@@ -190,6 +191,11 @@ export async function refreshTrip(d: RefreshDeps, trip: TripItem): Promise<void>
 
 /** One due watch: fetch the run once, store it, re-evaluate linked trips, schedule the next poll. */
 export async function processWatch(d: WatcherDeps, w: WatchItem): Promise<string> {
+  if (w.PK.startsWith('TRAINR#')) {
+    // A replay set belongs to one trip, which knows how far back its clock runs.
+    const [id] = await d.db.linkedTripIds(w.PK);
+    d = forTrip(d, (id && (await d.db.getTrip(id, d.clock.now()))?.replay) || null);
+  }
   const now = d.clock.now().toISOString();
   const finish = () => d.db.updateWatch(w.PK, w.version, { nextPollAt: now, consecutiveErrors: w.consecutiveErrors ?? 0, finish: true }).then(() => 'finished');
   if ((w.linkedTrips ?? 0) <= 0 || now > w.watchUntil) return finish();

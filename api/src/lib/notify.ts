@@ -41,6 +41,7 @@ export function dur(min: number, lang: Lang = 'en'): string {
 // Every alert sentence, side by side in both languages. Times and durations arrive already formatted.
 const COPY = {
   en: {
+    replay: 'Replay',
     late: (no: string, d: string) => `${no} is ${d} late.`,
     onTime: (no: string) => `${no} is on time.`,
     saves: (pct: number | null) => `save ${pct === null ? 'most' : `about ${pct}%`} of the train 2 fare`,
@@ -74,6 +75,7 @@ const COPY = {
     askLater: (to: string) => `Ask at the enquiry counter or check NTES for later trains to ${to}.`,
   },
   hi: {
+    replay: 'रीप्ले',
     late: (no: string, d: string) => `${no} ${d} लेट है।`,
     onTime: (no: string) => `${no} समय पर है।`,
     saves: (pct: number | null) => `दूसरी ट्रेन का ${pct === null ? 'ज़्यादातर किराया' : `लगभग ${pct}% किराया`} बच सकता है`,
@@ -110,7 +112,7 @@ const COPY = {
 const langOf = (trip: TripItem): Lang => (trip.lang === 'hi' ? 'hi' : 'en');
 
 const notice = (trip: TripItem, title: string, ...body: (string | undefined | false)[]): Notice =>
-  ({ title, body: body.filter(Boolean).join(' '), url: `/t/${trip.tripId}`, tag: trip.tripId, lang: langOf(trip) });
+  ({ title: trip.mode === 'REPLAY' ? `${COPY[langOf(trip)].replay} · ${title}` : title, body: body.filter(Boolean).join(' '), url: `/t/${trip.tripId}`, tag: trip.tripId, lang: langOf(trip) });
 const stnName = (trip: TripItem, code: unknown) => trip.names?.[String(code)] ?? String(code);
 
 /** The next refund deadline and what cancelling before it saves, or null when none is left. */

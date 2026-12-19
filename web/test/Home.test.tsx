@@ -211,6 +211,14 @@ describe('trip page', () => {
     await waitFor(() => expect(fetchMock.mock.calls.filter(([, i]) => i?.method === 'PATCH').map(([, i]) => i!.body)).toEqual(['{"lang":"hi"}']));
   });
 
+  it('a replay says what day it is from, and counts time by that day', async () => {
+    const offsetSec = Math.round((Date.now() - Date.parse('2026-12-18T20:03:00Z')) / 1000);
+    vi.stubGlobal('fetch', vi.fn(async () => json(view('ON_TRACK', { replay: { offsetSec }, status: { ...view().status, source: 'Replay' } }))));
+    renderApp('/t/TRIPaaaaaaaaaaaaaaaaa');
+    expect(await screen.findByText(/^Replay of recorded data from Sat,\s19\sDec\. Not live\.$/)).toBeTruthy();
+    expect(await screen.findByText(/Updated 3 min ago/)).toBeTruthy();
+  });
+
   it('family view: read-only banner, final arrival, no controls', async () => {
     routes[`GET /trips/${ID}`] = () => json(view('TIGHT', { isOwner: false }));
     renderApp(`/t/${ID}`);

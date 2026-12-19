@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { previewConnection } from '../src/core/preview';
 import { buildTrip } from '../src/core/trip';
-import type { TripItem, WatchItem } from '../src/lib/db';
+import { trainPk, type TripItem, type WatchItem } from '../src/lib/db';
 import { processWatch, refreshTrip, runWatcher, type WatcherDeps } from '../src/handlers/watcher';
+import type { ReplayFrame } from '../src/providers/replay';
 import { FakeProvider, type FakeScript } from '../src/providers/fake';
 import type { LiveStatus, TrainSchedule, Weekday } from '../src/providers/types';
 
@@ -31,7 +32,7 @@ const L2 = '99902#2026-12-19';
 const run1 = (observedAt: string, delayMin: number, extra: Partial<LiveStatus> = {}): LiveStatus =>
   ({ trainNo: '99901', runDate: '2026-12-18', observedAt, state: 'RUNNING', delayMin, lastStn: 'LKO', ...extra });
 
-function setup(script: FakeScript = {}) {
+function setup(script: FakeScript = {}, replay: TripItem['replay'] = null, frames: ReplayFrame[] = []) {
   let now = new Date('2026-12-18T09:00:00Z');
   const clock = { now: () => now };
   const req = { leg1: { trainNo: '99901', boardStn: 'LKO', boardDate: '2026-12-18' }, leg2: { trainNo: '99902', alightStn: 'BPL' } };
@@ -39,11 +40,12 @@ function setup(script: FakeScript = {}) {
   const choices = { extraBufferMin: 0 as const, linkedPnr: 'UNSURE' as const, ticketStatus2: 'CONFIRMED' as const, lang: 'en' as const };
   const built = buildTrip({ req, option, t1, t2, choices, tripId: 'T'.repeat(21), ownerTokenHash: 'h', now });
 
+  if (replay) Object.assign(built.trip, { mode: 'REPLAY', replay });
   const trips = new Map<string, TripItem>([[built.trip.tripId, built.trip]]);
   const watches = new Map<string, WatchItem>();
   const obs = new Map<string, LiveStatus[]>();
   for (const s of built.watches) {
-    const PK = `TRAIN#${s.trainNo}#${s.runDate}`;
+    const PK = trainPk(s.trainNo, s.runDate, replay?.set);
     watches.set(PK, { PK, trainNo: s.trainNo, runDate: s.runDate, version: 1, active: true, nextPollAt: s.nextPollAt, linkedTrips: 1, watchUntil: s.watchUntil, expiresAt: 0 });
   }
   const provider = new FakeProvider(script, clock);
@@ -99,6 +101,7 @@ function setup(script: FakeScript = {}) {
       async deletePush(_id, idHash) { subs.delete(`PUSH#${idHash}`); },
       async getCache() { return undefined; },
       async putCache() {},
+      async replayFrames(_set, endpoint, key) { return frames.filter((f) => f.endpoint === endpoint && f.key === key); },
       async recentObs(pk, at) { return (obs.get(pk) ?? []).filter((o) => at.getTime() - Date.parse(o.observedAt) <= 120 * 60_000); },
     },
   };
@@ -271,6 +274,21 @@ describe('watcher scenarios', () => {
     expect(await s.at('2026-12-18T15:02:00Z', W1)).toBe('error 429');
     expect(s.watches.get(W1)).toMatchObject({ nextPollAt: '2026-12-18T15:20:00.000Z', consecutiveErrors: 1, active: true });
     expect(s.trip().status).toEqual(before);
+  });
+
+  it('a replay runs on recorded readings by a shifted clock, next to live trips, and says so in every alert', async () => {
+    const day = 86_400;
+    const rec = (observedAt: string, delayMin: number): ReplayFrame => ({ endpoint: 'live', key: L1, observedAt, body: { reading: { state: 'RUNNING', delayMin, lastStn: 'LKO' } } });
+    const s = setup({}, { set: 'x', offsetSec: day }, [rec('2026-12-18T15:00:00Z', 10), rec('2026-12-18T18:00:00Z', 200), rec('2026-12-18T18:05:00Z', 200)]);
+    const pk = trainPk('99901', '2026-12-18', 'x');
+    await s.at('2026-12-19T15:01:00Z', pk);
+    expect(s.trip().status).toMatchObject({ state: 'ON_TRACK', delay1Min: 10, computedAt: '2026-12-18T15:01:00.000Z' });
+    expect(s.watches.get(pk)!.nextPollAt > '2026-12-19T15:01').toBe(true); // stored in real time, or it would be due for ever
+    await s.at('2026-12-19T18:01:00Z', pk);
+    await s.at('2026-12-19T18:06:00Z', pk);
+    expect(s.trip().status!.state).toBe('LIKELY_MISS');
+    expect(s.sent.map((n) => n.title)).toEqual(["Replay · ❌ You'll probably miss 99902", 'Replay · ⏰ 24 min left to decide']);
+    expect(s.provider.calls.filter((c) => JSON.stringify(c).includes('live'))).toEqual([]); // never asks for live data
   });
 
   it('does not call upstream for train 2 until 4 h before it leaves', async () => {

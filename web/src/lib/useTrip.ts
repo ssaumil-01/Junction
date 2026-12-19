@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getTrip, type TripView } from './api';
+import { getTrip, replayMs, type TripView } from './api';
 import { cacheView, cachedView, ownerToken } from './store';
 
 /** A trip for the pages under it: the copy on this phone at once, then the server's. `failed` only when there is nothing to show. */
@@ -19,5 +19,5 @@ export function useTrip(tripId: string) {
       clearInterval(tick);
     };
   }, [tripId]);
-  return { view, failed: failed && !view?.decideBy, now };
+  return { view, failed: failed && !view?.decideBy, now: now - replayMs(view) };
 }

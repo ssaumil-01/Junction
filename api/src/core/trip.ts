@@ -97,6 +97,6 @@ export function tripView(trip: TripItem, opts: { isOwner: boolean; now: Date; al
     ...(opts.isOwner
       ? { owner: { extraBufferMin: trip.extraBufferMin, linkedPnr: trip.linkedPnr, ticketStatus2: trip.ticketStatus2, alerts: opts.alerts ?? { push: false, email: false } } }
       : {}),
-    replay: trip.mode === 'REPLAY' ? { set: trip.replay?.set } : false,
+    replay: trip.mode === 'REPLAY' ? { offsetSec: trip.replay?.offsetSec ?? 0 } : false,
   };
 }

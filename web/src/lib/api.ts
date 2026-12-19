@@ -11,6 +11,9 @@ export type PreviewRequest = { leg1: { trainNo: string; boardStn: string; boardD
 export type TripChoices = { extraBufferMin: 0 | 15 | 30; linkedPnr: 'YES' | 'NO' | 'UNSURE'; ticketStatus2: 'CONFIRMED' | 'RAC_WL' | 'UNSURE'; lang: 'en' | 'hi' };
 export type State = 'NOT_STARTED' | 'ON_TRACK' | 'TIGHT' | 'AT_RISK' | 'LIKELY_MISS' | 'MISSED' | 'DONE' | 'CANCELLED' | 'DIVERTED' | 'RESCHEDULED';
 /** Nothing more will change for these trips. */
+/** How far a trip's clock runs behind ours: 0 unless it replays recorded readings. */
+export const replayMs = (v: Pick<TripView, 'replay'> | null) => (v?.replay ? v.replay.offsetSec * 1000 : 0);
+
 export const FINAL: State[] = ['DONE', 'MISSED', 'CANCELLED'];
 /** Refund guidance from the server's rules file. `deadline` is null when there is nothing left to decide. */
 export type DecideBy = {
@@ -40,7 +43,8 @@ export type TripView = {
   owner?: { extraBufferMin: 0 | 15 | 30; linkedPnr: TripChoices['linkedPnr']; ticketStatus2: TripChoices['ticketStatus2']; alerts: { push: boolean; email: boolean } };
   /** Missing in copies saved on the phone before this existed. */
   decideBy?: DecideBy;
-  replay: false | { set?: string };
+  /** A replay of recorded readings, its clock running this far behind. */
+  replay: false | { offsetSec: number };
 };
 export type Created = { tripId: string; ownerToken: string; ownerUrl: string; familyUrl: string; trip: TripView };
 
