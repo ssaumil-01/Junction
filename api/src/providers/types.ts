@@ -51,8 +51,11 @@ export interface StationBoard {
 export interface TrainBetween {
   trainNo: string;
   trainName: string;
+  fromName: string;
   dep: IsoUtc;
   arr: IsoUtc;
+  /** The day the train starts its journey, which runDays refers to. */
+  runDate: LocalDate;
   runDays: Weekday[];
 }
 export interface PnrInfo {

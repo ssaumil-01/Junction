@@ -3,6 +3,7 @@
 import { SendEmailCommand, SESClient } from '@aws-sdk/client-ses';
 import webpush from 'web-push';
 import { formatIst, minutesBetween } from '../core/runDate';
+import type { PlanBTrain } from '../core/planB';
 import { decideFor } from '../core/trip';
 import type { RiskState } from '../providers/types';
 import type { Clock } from './clock';
@@ -51,7 +52,7 @@ const decideLine = (trip: TripItem) => {
 export function reminderNotice(trip: TripItem): Notice {
   const s = trip.status!;
   const left = minutesBetween(s.computedAt, decideFor(trip, s.computedAt).deadline!);
-  const why = s.state === 'LIKELY_MISS' ? "You'll probably miss it." : s.state === 'DIVERTED' ? `${trip.legs[0].trainNo} is diverted.` : 'Your connection is at risk.';
+  const why = s.state === 'LIKELY_MISS' ? "You'll probably miss it." : s.state === 'DIVERTED' || s.state === 'CANCELLED' ? `${trip.legs[0].trainNo} is ${s.state.toLowerCase()}.` : 'Your connection is at risk.';
   return notice(trip, `⏰ ${dur(left)} left to decide`, `Cancel ${trip.legs[1].trainNo} before ${decideText(trip)} ${why}`);
 }
 
@@ -67,12 +68,12 @@ export function watchNotice(trip: TripItem): Notice {
 }
 
 /** The alert for a new state, or null when this change is not worth a buzz. `prev` = last state we alerted about. */
-export function noticeFor(trip: TripItem, state: RiskState, prev: RiskState | undefined): Notice | null {
+export function noticeFor(trip: TripItem, state: RiskState, prev: RiskState | undefined, next?: PlanBTrain): Notice | null {
   const s = trip.status!;
   const [l1, l2] = trip.legs;
   const stn = stnName(trip, trip.change.arriveStn);
   const late = s.delay1Min > 0 ? `${l1.trainNo} is ${dur(s.delay1Min)} late.` : `${l1.trainNo} is on time.`;
-  // Plan B (3.5) lines join these bodies once that exists.
+  const option = next && `Next option: ${next.trainNo} from ${next.fromName} at ${formatIst(next.dep)}, reaches ${stnName(trip, l2.toStn)} at ${formatIst(next.arrFinal)}.`;
   switch (state) {
     case 'TIGHT':
       return notice(trip, '🟡 Connection getting tight', `About ${dur(s.slackMin)} to change at ${stn}. ${late}`);
@@ -80,17 +81,17 @@ export function noticeFor(trip: TripItem, state: RiskState, prev: RiskState | un
       return notice(trip, '⚠️ Connection at risk', `Only about ${dur(s.slackMin)} to change at ${stn}. ${late}${decideLine(trip)}`);
     case 'LIKELY_MISS':
       return notice(trip, `❌ You'll probably miss ${l2.trainNo}`,
-        `${late} It reaches ${stn} around ${formatIst(s.eta1)}; ${l2.trainNo} leaves at ${formatIst(s.etd2)}.${decideLine(trip)}`);
+        `${late} ${option ?? `It reaches ${stn} around ${formatIst(s.eta1)}; ${l2.trainNo} leaves at ${formatIst(s.etd2)}.`}${decideLine(trip)}`);
     case 'ON_TRACK':
       return prev && RISKY.includes(prev) ? notice(trip, '✅ Back on track', `Delays eased. About ${dur(s.slackMin)} to change at ${stn}.`) : null;
     case 'CANCELLED': {
       const no = s.reason === 'CANCELLED_2' ? l2.trainNo : l1.trainNo;
-      return notice(trip, `🚫 ${no} cancelled`, `Confirm on NTES or call 139, then look for a later train.${decideLine(trip)}`);
+      return notice(trip, `🚫 ${no} cancelled`, `Confirm on NTES or call 139. ${option ?? 'Then look for a later train.'}${decideLine(trip)}`);
     }
     case 'DIVERTED':
       return notice(trip, `↪️ ${l1.trainNo} is diverted`, `It may not stop at ${stn}. Confirm on NTES or call 139.${decideLine(trip)}`);
     case 'MISSED':
-      return notice(trip, `⛔ ${l2.trainNo} has left`, `Ask at the enquiry counter or check NTES for later trains to ${stnName(trip, l2.toStn)}.`);
+      return notice(trip, `⛔ ${l2.trainNo} has left`, option ?? `Ask at the enquiry counter or check NTES for later trains to ${stnName(trip, l2.toStn)}.`);
     default:
       return null;
   }

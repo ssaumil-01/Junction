@@ -1,6 +1,6 @@
 // RailRadar adapter (TRD §5): HTTP + mapping from RailRadar JSON to normalized types.
 // Field facts come from real responses recorded 18 Dec 2026 (docs/SPIKE_RESULTS.md).
-import { istToUtc } from '../core/runDate';
+import { addDays, istToUtc } from '../core/runDate';
 import type { Clock } from '../lib/clock';
 import {
   UpstreamError,
@@ -115,8 +115,10 @@ export function mapBetween(body: any, date: LocalDate): TrainBetween[] {
   return ((body.data.trains ?? []) as any[]).map((t) => ({
     trainNo: String(t.train.number),
     trainName: t.train.name,
+    fromName: t.from.name,
     dep: istToUtc(date, t.from.departure),
     arr: istToUtc(date, t.to.arrival, (t.to.day ?? 1) - (t.from.day ?? 1)),
+    runDate: addDays(date, 1 - (t.from.day ?? 1)),
     runDays: weekdays(t.train.runDays),
   }));
 }

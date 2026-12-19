@@ -7,13 +7,14 @@ import { addMinutes, minutesBetween } from '../core/runDate';
 import { decideFor } from '../core/trip';
 import { liveDeps } from '../lib/context';
 import type { Clock } from '../lib/clock';
+import { findPlanB } from '../lib/planB';
 import { trainPk, type Db, type TripItem, type WatchItem, type WatchLast } from '../lib/db';
 import { emailTrip, MAX_ALERTS_PER_TRIP, noticeFor, reminderNotice, sendToTrip, type EmailSender, type PushSender } from '../lib/notify';
 import { UpstreamError, type IsoUtc, type LiveStatus, type RiskState, type TrainDataProvider } from '../providers/types';
 
 export interface WatcherDeps {
   clock: Clock;
-  db: Pick<Db, 'dueWatches' | 'updateWatch' | 'getWatch' | 'linkedTripIds' | 'getTrip' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification' | 'claimReminder' | 'listPush' | 'deletePush' | 'getEmail'>;
+  db: Pick<Db, 'dueWatches' | 'updateWatch' | 'getWatch' | 'linkedTripIds' | 'getTrip' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification' | 'claimReminder' | 'listPush' | 'deletePush' | 'getEmail' | 'getCache' | 'putCache'>;
   provider: TrainDataProvider;
   push: PushSender;
   email: EmailSender;
@@ -22,7 +23,7 @@ export interface WatcherDeps {
 
 /** What an on-demand refresh needs (the API passes its own deps). */
 export type RefreshDeps = Pick<WatcherDeps, 'clock' | 'provider' | 'push' | 'email'> & {
-  db: Pick<Db, 'updateWatch' | 'getWatch' | 'getTrip' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification' | 'claimReminder' | 'listPush' | 'deletePush' | 'getEmail'>;
+  db: Pick<Db, 'updateWatch' | 'getWatch' | 'getTrip' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification' | 'claimReminder' | 'listPush' | 'deletePush' | 'getEmail' | 'getCache' | 'putCache'>;
 };
 
 const CONCURRENCY = 4;
@@ -43,11 +44,19 @@ const pollLeg2From = (trip: TripItem) => addMinutes(trip.legs[1].schedDepChange 
 const hasArrived = (trip: TripItem, l: WatchLast | undefined) =>
   !!leg1Arrived(toLive(l), (trip.legs[0].stops as string[] | undefined) ?? [], String(trip.change.arriveStn));
 
+/** Nothing left to watch. If only train 1 is cancelled, stay until the next refund deadline on train 2 has had its reminder. */
+function over(trip: TripItem, now: IsoUtc): boolean {
+  const { state, reason } = trip.status!;
+  if (state !== 'CANCELLED' || reason !== 'CANCELLED_1') return FINAL.includes(state);
+  const { deadline } = decideFor(trip, now);
+  return !deadline || deadline === trip.remindedDeadline;
+}
+
 /** Earliest next poll over the trips still in play; null when none needs this train any more. */
 function plan(roles: Role[], last: WatchLast | undefined, now: IsoUtc, quotaUsedFrac: number) {
   let best: { nextPollAt: IsoUtc; intervalMin: number; pollFrom: IsoUtc | undefined } | null = null;
   for (const { trip, leg } of roles) {
-    if (FINAL.includes(trip.status!.state)) continue;
+    if (over(trip, now)) continue;
     if (leg === 0 && hasArrived(trip, last)) continue; // nothing left to learn from train 1
     const pollFrom = leg === 1 ? pollLeg2From(trip) : undefined;
     const p = nextPoll({ now, connectionAt: trip.status!.etd2, ...(pollFrom ? { pollFrom } : {}), quotaUsedFrac });
@@ -98,10 +107,13 @@ async function evaluate(d: RefreshDeps, r: Role, mine: LiveStatus, myInterval: n
 
 /** Alert the trip's phones and email about its new state, once (AP8 claim), at most MAX_ALERTS_PER_TRIP times. */
 async function alert(d: RefreshDeps, trip: TripItem): Promise<void> {
-  const state = trip.status!.state;
-  const n = noticeFor(trip, state, trip.lastNotifiedState);
+  const { state, reason } = trip.status!;
   try {
-    if (n && (await d.db.claimNotification(trip.tripId, state, trip.version, MAX_ALERTS_PER_TRIP))) await Promise.all([sendToTrip(d, trip, n), emailTrip(d, trip, n)]);
+    if (!noticeFor(trip, state, trip.lastNotifiedState) || !(await d.db.claimNotification(trip.tripId, state, trip.version, MAX_ALERTS_PER_TRIP))) return;
+    const wantsNext = state === 'LIKELY_MISS' || state === 'MISSED' || reason === 'CANCELLED_2';
+    const next = wantsNext ? (await findPlanB(d, trip).catch(() => []))[0] : undefined; // no list: the alert still goes out
+    const n = noticeFor(trip, state, trip.lastNotifiedState, next)!;
+    await Promise.all([sendToTrip(d, trip, n), emailTrip(d, trip, n)]);
   } catch (e) {
     // The new state is already saved; a failed alert must not make the watch poll again.
     console.error('alert failed', trip.tripId, (e as Error)?.name);
@@ -109,7 +121,6 @@ async function alert(d: RefreshDeps, trip: TripItem): Promise<void> {
 }
 
 /** One nudge in the last hour before a refund deadline (TRD §8). */
-// shortcut: a trip whose train 1 is cancelled stops being watched, so its only Decide-by notice is the cancellation alert; watch it until the deadline if that proves too easy to miss
 async function remind(d: RefreshDeps, trip: TripItem): Promise<void> {
   const { state, computedAt } = trip.status!;
   const { deadline } = decideFor(trip, computedAt);

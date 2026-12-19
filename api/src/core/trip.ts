@@ -70,7 +70,6 @@ export function decideFor(trip: TripItem, now: IsoUtc) {
   return decideBy({
     now, d2s: l2.schedDepChange as IsoUtc, ticketStatus2: trip.ticketStatus2, linkedPnr: trip.linkedPnr, delay2Min: s.delay2Min, state: s.state,
     train2Cancelled: s.reason === 'CANCELLED_2',
-    joinsMidRoute: ((l2.stops as string[] | undefined)?.indexOf(String(l2.fromStn)) ?? 0) > 0,
   });
 }
 
@@ -94,7 +93,7 @@ export function tripView(trip: TripItem, opts: { isOwner: boolean; now: Date; al
     },
     decideBy: { show: d.show, deadline: d.deadline, deductionPct: d.deductionPct, ruleId: d.ruleId, lines: d.lines, disclaimer: d.disclaimer },
     names: trip.names ?? {},
-    planBPreview: [], // filled by Plan B (3.4)
+    planBPreview: [], // filled by Plan B (3.5) on GET /plan-b
     ...(opts.isOwner
       ? { owner: { extraBufferMin: trip.extraBufferMin, linkedPnr: trip.linkedPnr, ticketStatus2: trip.ticketStatus2, alerts: opts.alerts ?? { push: false, email: false } } }
       : {}),

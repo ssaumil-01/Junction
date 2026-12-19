@@ -9,6 +9,7 @@ import { UpstreamError, type TrainSchedule } from '../providers/types';
 import { minutesBetween } from '../core/runDate';
 import { refreshTrip } from './watcher';
 import { sendToTrip, watchNotice } from '../lib/notify';
+import { findPlanB } from '../lib/planB';
 
 type Result = APIGatewayProxyStructuredResultV2;
 
@@ -145,6 +146,13 @@ async function refresh(id: string, event: APIGatewayProxyEventV2, d: Deps) {
   return getTripView(id, event, d);
 }
 
+/** GET /trips/{id}/plan-b (BACKEND_SCHEMA §3.13). Anyone with the link may. catchUp is task 4.11. */
+async function planB(id: string, event: APIGatewayProxyEventV2, d: Deps) {
+  const { trip } = await loadTrip(id, event, d);
+  await limitIp(event, d, 'trains');
+  return { alternatives: await findPlanB(d, trip).catch((e) => upstream(e, new ApiError('UPSTREAM_UNAVAILABLE'))), catchUp: [] };
+}
+
 async function deleteTrip(id: string, event: APIGatewayProxyEventV2, d: Deps): Promise<Result> {
   const { trip, isOwner } = await loadTrip(id, event, d);
   if (!isOwner) throw new ApiError('UNAUTHORIZED');
@@ -245,6 +253,8 @@ export async function route(event: APIGatewayProxyEventV2, d: Deps): Promise<Res
     if (sub && (method === 'POST' || method === 'DELETE')) return await push(sub[1]!, event, d, method === 'POST');
     const fresh = method === 'POST' ? /^\/trips\/([^/]+)\/refresh$/.exec(path) : null;
     if (fresh) return json(200, await refresh(fresh[1]!, event, d));
+    const later = method === 'GET' ? /^\/trips\/([^/]+)\/plan-b$/.exec(path) : null;
+    if (later) return json(200, await planB(later[1]!, event, d));
     const mail = /^\/trips\/([^/]+)\/email$/.exec(path);
     if (mail && (method === 'POST' || method === 'DELETE')) return await email(mail[1]!, event, d, method === 'POST');
     throw new ApiError('NOT_FOUND');

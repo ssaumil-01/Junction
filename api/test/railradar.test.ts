@@ -70,9 +70,15 @@ describe('mapBetween', () => {
     const t = mapBetween(fx('between-NDLS-LKO'), '2026-12-19');
     expect(t).toHaveLength(3);
     expect(t[0]).toEqual({
-      trainNo: '20504', trainName: 'New Delhi - Dibrugarh Rajdhani Express',
-      dep: '2026-12-19T05:55:00Z', arr: '2026-12-19T13:10:00Z', runDays: ['MON', 'TUE', 'WED', 'FRI', 'SAT'],
+      trainNo: '20504', trainName: 'New Delhi - Dibrugarh Rajdhani Express', fromName: 'New Delhi',
+      dep: '2026-12-19T05:55:00Z', arr: '2026-12-19T13:10:00Z', runDate: '2026-12-19', runDays: ['MON', 'TUE', 'WED', 'FRI', 'SAT'],
     });
+  });
+  it('a train that joins on its second day started the day before', () => {
+    const b = fx('between-NDLS-LKO');
+    b.data.trains[0].from.day = 2;
+    b.data.trains[0].to.day = 2;
+    expect(mapBetween(b, '2026-12-19')[0]).toMatchObject({ runDate: '2026-12-18', dep: '2026-12-19T05:55:00Z', arr: '2026-12-19T13:10:00Z' });
   });
   it('returns [] when no trains run between the stations', () => {
     expect(mapBetween(fx('between-NZM-LKO'), '2026-12-19')).toEqual([]);

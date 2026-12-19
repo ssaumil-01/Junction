@@ -391,6 +391,16 @@ describe('trips', () => {
     expect(body(await route(ev('POST', `/trips/${tripId}/refresh`), d)).error.code).toBe('UPSTREAM_UNAVAILABLE');
   });
 
+  it('plan-b lists later trains for anyone with the link, and says so when train data is down', async () => {
+    const { d } = setup();
+    const { tripId } = body(await route(ev('POST', '/trips', create), d));
+    expect(body(await route(ev('GET', `/trips/${tripId}/plan-b`), d))).toEqual({ alternatives: [], catchUp: [] });
+    d.provider = { getTrainsBetween: async () => Promise.reject(new UpstreamError(503, 'down')) } as unknown as TrainDataProvider;
+    d.db.getCache = async () => undefined;
+    expect(body(await route(ev('GET', `/trips/${tripId}/plan-b`), d)).error.code).toBe('UPSTREAM_UNAVAILABLE');
+    expect((await route(ev('GET', `/trips/${'x'.repeat(21)}/plan-b`), d)).statusCode).toBe(404);
+  });
+
   it('answers TRIP_NOT_FOUND for a malformed id', async () => {
     expect((await route(ev('GET', '/trips/abc'), setup().d)).statusCode).toBe(404);
   });

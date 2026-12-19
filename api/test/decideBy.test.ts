@@ -30,7 +30,7 @@ describe('decideBy slabs', () => {
   ] as const)('%i h before -> %s, deadline %i h before', (h, ruleId, dh, pct) => {
     const r = decideBy({ ...base, now: hoursBefore(h) });
     expect(r).toMatchObject({ ruleId, deadline: hoursBefore(dh), deductionPct: pct });
-    expect(r.lines[0]).toMatchObject({ ruleId, checkedOn: '2026-12-19', status: 'VERIFY' });
+    expect(r.lines[0]).toMatchObject({ ruleId, checkedOn: '2026-12-19', status: 'OK' });
     expect(r.lines[0]!.sourceUrl).toMatch(/^https:\/\//);
   });
 
@@ -46,7 +46,7 @@ describe('decideBy slabs', () => {
 describe('decideBy context lines', () => {
   it('always has the TDR line and the disclaimer', () => {
     const r = decideBy(base);
-    expect(ids(r)).toEqual(['CANCEL_24_8H', 'TDR']);
+    expect(ids(r)).toEqual(['CANCEL_24_8H', 'CHART', 'TDR']);
     expect(r.disclaimer).toContain('not official advice');
   });
   it('linked tickets, train 2 > 3h late (not at exactly 3h), cancelled', () => {
@@ -61,10 +61,6 @@ describe('decideBy context lines', () => {
     expect(ids(two)).toEqual(['CANCELLED_AUTO', 'TDR']);
     const one = decideBy({ ...base, state: 'CANCELLED' });
     expect(one).toMatchObject({ show: true, deadline: hoursBefore(8) });
-  });
-  it('boarding part-way: warns that online cancelling can close earlier', () => {
-    expect(ids(decideBy({ ...base, joinsMidRoute: true }))).toContain('MID_ROUTE');
-    expect(ids(decideBy(base))).not.toContain('MID_ROUTE');
   });
   it('RAC/WL: no deadline, RAC line first', () => {
     const r = decideBy({ ...base, ticketStatus2: 'RAC_WL' });

@@ -24,6 +24,12 @@ function groupOf(code: string): string | null {
   return null;
 }
 
+/** Every station of this station's city (itself when it has no group). */
+export function cityStations(code: string): string[] {
+  const g = groupOf(code);
+  return g ? GROUPS[g]!.stations : [code];
+}
+
 /** Base transfer between where train 1 arrives and train 2 leaves; null if not the same city. */
 export function transferBetween(arriveStn: string, departStn: string): ChangeInfo | null {
   const cityGroup = groupOf(arriveStn);

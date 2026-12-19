@@ -12,8 +12,6 @@ export interface DecideInput {
   delay2Min: number;
   state: RiskState;
   train2Cancelled?: boolean;
-  /** Train 2 starts its journey before the boarding station. */
-  joinsMidRoute?: boolean;
 }
 export interface DecideLine {
   ruleId: string;
@@ -69,7 +67,7 @@ export function decideBy(i: DecideInput): DecideResult {
       lines.push(line(s, 'The cancellation refund window has probably closed. Check IRCTC.'));
     }
     if (i.ticketStatus2 === 'UNSURE') lines.push(line(ctx('UNSURE_STATUS'), ctx('UNSURE_STATUS').text));
-    if (deadline && i.joinsMidRoute) lines.push(line(ctx('MID_ROUTE'), ctx('MID_ROUTE').text));
+    if (deadline) lines.push(line(ctx('CHART'), ctx('CHART').text));
   }
 
   if (i.linkedPnr === 'YES') lines.push(line(ctx('LINKED_PNR'), ctx('LINKED_PNR').text));

@@ -41,6 +41,14 @@ describe('alert copy', () => {
     expect(at('2026-12-18T12:00:00Z', 'CONFIRMED', 'DIVERTED')).toContain('may not stop at New Delhi');
   });
 
+  it('names the next train when there is one', () => {
+    const next = { trainNo: '99910', trainName: 'C', fromStn: 'NDLS', fromName: 'New Delhi', dep: '2026-12-19T04:30:00Z', arrFinal: '2026-12-19T12:00:00Z', delayMin: null, irctcUrl: '' };
+    const line = 'Next option: 99910 from New Delhi at 10:00 am, 19 Dec, reaches Bhopal at 5:30 pm, 19 Dec.';
+    expect(noticeFor(trip(), 'LIKELY_MISS', undefined, next)!.body).toBe(`99901 is 45 min late. ${line}`);
+    expect(noticeFor(trip(), 'MISSED', undefined, next)!.body).toBe(line);
+    expect(noticeFor(trip({ reason: 'CANCELLED_2' }), 'CANCELLED', undefined, next)!.body).toBe(`Confirm on NTES or call 139. ${line}`);
+  });
+
   it('the reminder says how long is left and what cancelling saves', () => {
     expect(reminderNotice({ ...trip({ state: 'LIKELY_MISS', computedAt: '2026-12-18T17:25:00Z' }), ticketStatus2: 'CONFIRMED' } as TripItem)).toMatchObject({
       title: '⏰ 45 min left to decide',

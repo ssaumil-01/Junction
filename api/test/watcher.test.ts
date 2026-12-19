@@ -97,6 +97,8 @@ function setup(script: FakeScript = {}) {
       async getEmail() { return { email: 'a@example.com' }; },
       async listPush() { return [...subs.values()]; },
       async deletePush(_id, idHash) { subs.delete(`PUSH#${idHash}`); },
+      async getCache() { return undefined; },
+      async putCache() {},
       async recentObs(pk, at) { return (obs.get(pk) ?? []).filter((o) => at.getTime() - Date.parse(o.observedAt) <= 120 * 60_000); },
     },
   };
@@ -157,6 +159,24 @@ describe('watcher scenarios', () => {
     const fine = setup({ live: { [L1]: [run1('2026-12-18T17:45:00Z', 0)] } });
     await fine.at('2026-12-18T17:45:00Z', W1);
     expect(fine.sent).toEqual([]);
+  });
+
+  it('train 1 cancelled: keeps watching until the train 2 refund deadline has had its reminder', async () => {
+    const s = setup({ live: { [L1]: [run1('2026-12-18T15:00:00Z', 0, { state: 'CANCELLED' })] } });
+    for (const t of ['15:00', '15:15', '17:45']) expect(await s.at(`2026-12-18T${t}:00Z`, W1)).toBe('CANCELLED');
+    expect(s.sent.map((n) => n.title)).toEqual(['🚫 99901 cancelled', '⏰ 45 min left to decide']);
+    expect(s.sent[1]!.body).toContain('99901 is cancelled.');
+    expect(await s.at('2026-12-18T17:50:00Z', W1)).toBe('finished');
+  });
+
+  it('puts the next train in the "you will probably miss it" alert', async () => {
+    const s = setup({
+      live: { [L1]: [run1('2026-12-18T15:00:00Z', 200)] },
+      between: { 'NDLS#BPL#2026-12-19': [{ trainNo: '99910', trainName: 'Test Three', fromName: 'New Delhi', dep: '2026-12-19T05:30:00Z', arr: '2026-12-19T12:00:00Z', runDate: '2026-12-19', runDays: ALL }] },
+    });
+    await s.at('2026-12-18T15:00:00Z', W1);
+    await s.at('2026-12-18T15:05:00Z', W1);
+    expect(s.sent[0]!.body).toContain('Next option: 99910 from New Delhi at 11:00 am, 19 Dec, reaches Bhopal at 5:30 pm, 19 Dec. Decide by');
   });
 
   it('gives the same spare time whichever train was checked last while a delay is growing', async () => {
