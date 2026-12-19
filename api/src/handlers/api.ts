@@ -29,6 +29,7 @@ function upstream(e: unknown, notFound: ApiError): never {
 }
 
 const TRAIN_NO = /^\d{5}$/;
+const PNR = /^\d{10}$/;
 const STATION = /^[A-Z]{1,5}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -245,6 +246,19 @@ async function schedule(trainNo: string, d: Deps): Promise<TrainSchedule> {
   return s;
 }
 
+/** POST /pnr/lookup (BACKEND_SCHEMA §3.4): fills the setup form. The number is never stored or logged. */
+async function lookupPnr(event: APIGatewayProxyEventV2, d: Deps) {
+  const { pnr } = readBody(event);
+  if (typeof pnr !== 'string' || !PNR.test(pnr)) throw new ApiError('INVALID_PNR');
+  await limitIp(event, d, 'pnr');
+  const gone = new ApiError('PNR_NOT_FOUND');
+  if (!d.provider.lookupPnr) throw gone;
+  return await d.provider.lookupPnr(pnr).catch((e) => {
+    if (e instanceof UpstreamError && e.status === 400) throw gone; // ten digits, but not a real PNR
+    return upstream(e, gone);
+  });
+}
+
 export async function route(event: APIGatewayProxyEventV2, d: Deps): Promise<Result> {
   const { method } = event.requestContext.http;
   const path = event.rawPath;
@@ -254,6 +268,7 @@ export async function route(event: APIGatewayProxyEventV2, d: Deps): Promise<Res
     if (method === 'GET' && path === '/health') {
       return json(200, { ok: true, version: process.env.APP_VERSION ?? 'dev', time: d.clock.now().toISOString() });
     }
+    if (method === 'POST' && path === '/pnr/lookup') return json(200, await lookupPnr(event, d));
     if (method === 'GET' && path === '/config/public') {
       return json(200, { vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? '', provider: process.env.PROVIDER ?? 'railradar', replay: process.env.PROVIDER === 'replay' });
     }

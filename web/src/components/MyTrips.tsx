@@ -43,6 +43,7 @@ export function MyTrips() {
                   {v.legs[0].trainNo} → {v.legs[1].trainNo}
                 </strong>
                 <span>{text(v).headline}</span>
+                {v.replay && <span className="hint">{t('replay_tag')}</span>}
                 <span className="hint">
                   {t('my_trips_change', { stn: v.names[v.change.arriveStn] ?? v.change.arriveStn, date: formatDate(istDate(v.legs[1].schedDep), lang) })}
                 </span>

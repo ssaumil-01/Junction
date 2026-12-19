@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { MyTrips } from '../components/MyTrips';
+import { PnrPaste } from '../components/PnrPaste';
 import { TrainField } from '../components/TrainField';
 import { ApiErr, previewConnection, type Train } from '../lib/api';
 import { requestOf, useDraft, type Draft } from '../lib/draft';
@@ -162,6 +163,13 @@ export function Home() {
         <button type="submit" className="btn btn-main" disabled={!ready || busy} aria-busy={busy || undefined}>
           {busy ? t('finding') : t('find_btn')}
         </button>
+
+        <PnrPaste
+          onFill={(p) =>
+            // Forget a different train that was there before, or its stops would replace the station from the ticket.
+            edit({ ...p, ...(p.train1 && p.train1 !== d.train1 ? { t1: undefined } : {}), ...(p.train2 && p.train2 !== d.train2 ? { t2: undefined } : {}) })
+          }
+        />
       </form>
     </>
   );

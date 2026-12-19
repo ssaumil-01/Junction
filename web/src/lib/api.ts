@@ -79,6 +79,8 @@ export async function call<T>(path: string, o: Opts = {}): Promise<T> {
 }
 
 export const getTrain = (no: string, signal?: AbortSignal) => call<Train>(`/trains/${no}`, { signal });
+export type PnrInfo = { trainNo: string; boardStn: string; toStn: string; journeyDate: string; ticketStatus?: 'CONFIRMED' | 'RAC_WL' };
+export const lookupPnr = (pnr: string, signal?: AbortSignal) => call<PnrInfo>('/pnr/lookup', { method: 'POST', body: { pnr }, signal });
 export const previewConnection = (req: PreviewRequest) => call<Preview>('/connections/preview', { method: 'POST', body: req });
 export const createTrip = (req: PreviewRequest, optionId: string, choices: TripChoices, idemKey: string) =>
   call<Created>('/trips', { method: 'POST', body: { ...req, optionId, ...choices }, idemKey });

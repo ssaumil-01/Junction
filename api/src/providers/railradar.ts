@@ -9,6 +9,7 @@ import {
   type LiveState,
   type LiveStatus,
   type LocalDate,
+  type PnrInfo,
   type StationBoard,
   type Stop,
   type TrainBetween,
@@ -17,7 +18,7 @@ import {
   type Weekday,
 } from './types';
 
-export type Endpoint = 'schedule' | 'live' | 'board' | 'between';
+export type Endpoint = 'schedule' | 'live' | 'board' | 'between' | 'pnr';
 
 export interface RailRadarOptions {
   /** Resolved lazily (SSM in Lambda); never logged. */
@@ -136,11 +137,25 @@ export function mapBetween(body: any, date: LocalDate): TrainBetween[] {
   }));
 }
 
+/** Shape from RailRadar's docs (railradar.in/docs/pnr-status). Berths, fares and passenger details are dropped here. */
+export function mapPnr(body: any): PnrInfo {
+  const d = body.data;
+  const going = ((d.passengers ?? []) as any[]).filter((p) => !p.isCancelled);
+  return {
+    trainNo: String(d.train.number),
+    boardStn: (d.train.boardingPoint ?? d.train.source).code,
+    toStn: (d.train.reservationUpto ?? d.train.destination).code,
+    journeyDate: d.journey.date,
+    ...(going.length ? { ticketStatus: going.every((p) => p.isConfirmed) ? 'CONFIRMED' : 'RAC_WL' } : {}),
+  };
+}
+
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 const TRAIN_NO = /^\d{5}$/;
 const STATION = /^[A-Z]{1,5}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const PNR = /^\d{10}$/;
 
 export class RailRadarProvider implements TrainDataProvider {
   private readonly base: string;
@@ -203,6 +218,11 @@ export class RailRadarProvider implements TrainDataProvider {
     // Rare cases (cancelled, diverted, wording we don't know): keep the upstream words in the log.
     if (exceptions?.length || live.state === 'UNKNOWN') console.log(JSON.stringify({ msg: 'unusual live data', trainNo, runDate, status, mapped: live.state, exceptions }).slice(0, 2000));
     return live;
+  }
+
+  async lookupPnr(pnr: string): Promise<PnrInfo> {
+    this.check(PNR.test(pnr), 'PNR');
+    return mapPnr(await this.get('pnr', '(hidden)', `/pnr/${pnr}`)); // the key ends up in error messages: never the number
   }
 
   async getStationBoard(stationCode: string): Promise<StationBoard> {

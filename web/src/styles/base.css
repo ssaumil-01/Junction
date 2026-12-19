@@ -818,7 +818,8 @@ a.link {
   cursor: pointer;
 }
 .edit .chips,
-.edit > p {
+.edit > p,
+.edit > .field {
   padding: var(--s3) var(--s4);
 }
 .btn-wide {

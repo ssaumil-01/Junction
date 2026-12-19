@@ -133,6 +133,37 @@ describe('setup', () => {
   });
 });
 
+describe('PNR paste', () => {
+  it('fills both trains, the station, the date and the ticket status, and never keeps the number', async () => {
+    const sent: string[] = [];
+    routes['POST /pnr/lookup'] = (_u, init) => {
+      sent.push(String(init.body));
+      return String(init.body).includes('1111111111')
+        ? json({ trainNo: '99901', boardStn: 'CNB', toStn: 'NDLS', journeyDate: '2026-12-21' })
+        : json({ trainNo: '99902', boardStn: 'NDLS', toStn: 'BPL', journeyDate: '2026-12-22', ticketStatus: 'RAC_WL' });
+    };
+    renderApp();
+    fireEvent.change(screen.getByLabelText('First train PNR'), { target: { value: '111 111 1111' } });
+    expect(await screen.findByText('99901 · Test One')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Second train PNR'), { target: { value: '2222222222' } });
+    expect(await screen.findByText('99902 · Test Two')).toBeTruthy();
+    expect((screen.getByLabelText('Where do you get on?') as HTMLSelectElement).value).toBe('CNB');
+    expect((screen.getByLabelText('Date you get on') as HTMLInputElement).value).toBe('2026-12-21');
+    expect(sent).toEqual(['{"pnr":"1111111111"}', '{"pnr":"2222222222"}']);
+    const stored = JSON.stringify({ ...sessionStorage, ...localStorage });
+    expect(stored).toContain('RAC_WL');
+    expect(stored).not.toMatch(/1111111111|2222222222/);
+  });
+
+  it('a PNR that is not found says so and leaves the form to type in', async () => {
+    routes['POST /pnr/lookup'] = () => apiError(404, 'PNR_NOT_FOUND');
+    renderApp();
+    fireEvent.change(screen.getByLabelText('First train PNR'), { target: { value: '1111111111' } });
+    expect(await screen.findByText(/We couldn't find that PNR/)).toBeTruthy();
+    expect(screen.getByLabelText('First train number')).toBeTruthy();
+  });
+});
+
 describe('trip page', () => {
   const ID = 'TRIPaaaaaaaaaaaaaaaaa';
 

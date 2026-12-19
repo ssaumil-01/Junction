@@ -64,8 +64,8 @@ export interface PnrInfo {
   boardStn: string;
   toStn: string;
   journeyDate: LocalDate;
-  class?: string;
-  bookingStatus?: string;
+  /** From the passengers' current statuses; missing when every one of them is cancelled. Nothing else about them is kept. */
+  ticketStatus?: 'CONFIRMED' | 'RAC_WL';
 }
 
 export type RiskState =

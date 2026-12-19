@@ -131,6 +131,21 @@ describe('RailRadarProvider HTTP', () => {
     expect((fetchFn.mock.calls[0] as unknown[])[0]).toBe('https://api.railradar.in/v1/trains/12627/live?date=2026-12-17');
   });
 
+  it('reads a PNR, drops passenger details, and never puts the number in an error', async () => {
+    const ticket = (...passengers: object[]) => ({ success: true, data: {
+      pnrNumber: '0000000000', train: { number: '99901', name: 'Test', source: { code: 'AAA' }, destination: { code: 'DDD' }, boardingPoint: { code: 'BBB' } },
+      journey: { date: '2026-12-21', class: '3A', quota: 'GN', bookingFare: '1' }, passengers,
+    } });
+    const cnf = { isConfirmed: true, isCancelled: false, berthNumber: 58, coach: 'B4' };
+    const read = (b: object) => make((async () => ok(b)) as unknown as typeof fetch).p.lookupPnr('0000000000');
+    expect(await read(ticket(cnf, cnf))).toEqual({ trainNo: '99901', boardStn: 'BBB', toStn: 'DDD', journeyDate: '2026-12-21', ticketStatus: 'CONFIRMED' });
+    expect((await read(ticket(cnf, { isConfirmed: false, isWaitlisted: true }))).ticketStatus).toBe('RAC_WL');
+    expect(await read(ticket({ ...cnf, isCancelled: true }))).not.toHaveProperty('ticketStatus');
+    const e = await make((async () => err(404, 'NOT_FOUND')) as unknown as typeof fetch).p.lookupPnr('0000000000').catch((x) => x);
+    expect(e).toMatchObject({ status: 404 });
+    expect(e.message).not.toContain('0000000000');
+  });
+
   it('retries a 5xx twice, then succeeds', async () => {
     const fetchFn = vi.fn().mockResolvedValueOnce(err(503, 'X')).mockResolvedValueOnce(err(502, 'X')).mockResolvedValueOnce(ok(fx('schedule-12951')));
     expect((await make(fetchFn).p.getSchedule('12951')).trainNo).toBe('12951');

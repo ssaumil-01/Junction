@@ -196,6 +196,20 @@ describe('GET /trains/{trainNo}', () => {
   });
 });
 
+describe('POST /pnr/lookup', () => {
+  const ask = (pnr: unknown, over: object = {}) => route({ ...req('POST', '/pnr/lookup'), body: JSON.stringify({ pnr }) } as never, deps(over).d);
+  const failing = (status: number) => ({ provider: { lookupPnr: async () => Promise.reject(new UpstreamError(status, 'x')) } as unknown as TrainDataProvider });
+  it('answers with the ticket, and says what is wrong in the app\'s own codes', async () => {
+    const info = { trainNo: '99931', boardStn: 'AAA', toStn: 'BBB', journeyDate: '2026-12-21', ticketStatus: 'CONFIRMED' };
+    expect(body(await ask('0000000000', { provider: { lookupPnr: async () => info } as unknown as TrainDataProvider }))).toEqual(info);
+    for (const bad of ['123', 'abcdefghij', 1234567890, undefined]) expect(body(await ask(bad)).error.code).toBe('INVALID_PNR');
+    expect(body(await ask('0000000000', failing(404))).error.code).toBe('PNR_NOT_FOUND');
+    expect(body(await ask('0000000000', failing(400))).error.code).toBe('PNR_NOT_FOUND');
+    expect(body(await ask('0000000000', failing(503))).error.code).toBe('UPSTREAM_UNAVAILABLE');
+    expect(body(await ask('0000000000', { rlCount: 11 })).error.code).toBe('RATE_LIMITED');
+  });
+});
+
 describe('POST /connections/preview', () => {
   const t2: TrainSchedule = {
     trainNo: '99932', trainName: 'Test Two', runDays: ['SUN'],
