@@ -30,7 +30,7 @@ describe('decideBy slabs', () => {
   ] as const)('%i h before -> %s, deadline %i h before', (h, ruleId, dh, pct) => {
     const r = decideBy({ ...base, now: hoursBefore(h) });
     expect(r).toMatchObject({ ruleId, deadline: hoursBefore(dh), deductionPct: pct });
-    expect(r.lines[0]).toMatchObject({ ruleId, checkedOn: '2026-12-18', status: 'VERIFY' });
+    expect(r.lines[0]).toMatchObject({ ruleId, checkedOn: '2026-12-19', status: 'VERIFY' });
     expect(r.lines[0]!.sourceUrl).toMatch(/^https:\/\//);
   });
 
@@ -46,7 +46,7 @@ describe('decideBy slabs', () => {
 describe('decideBy context lines', () => {
   it('always has the TDR line and the disclaimer', () => {
     const r = decideBy(base);
-    expect(ids(r)).toEqual(['CANCEL_24_8H', 'TDR_REMOVED']);
+    expect(ids(r)).toEqual(['CANCEL_24_8H', 'TDR']);
     expect(r.disclaimer).toContain('not official advice');
   });
   it('linked tickets, train 2 > 3h late (not at exactly 3h), cancelled', () => {
@@ -54,6 +54,17 @@ describe('decideBy context lines', () => {
     expect(ids(decideBy({ ...base, delay2Min: 181 }))).toContain('LEG2_LATE_3H');
     expect(ids(decideBy({ ...base, delay2Min: 180 }))).not.toContain('LEG2_LATE_3H');
     expect(ids(decideBy({ ...base, state: 'CANCELLED' }))).toContain('CANCELLED_AUTO');
+  });
+  it('train 2 cancelled: never tells people to cancel it themselves; train 1 cancelled: train 2 still has its deadline', () => {
+    const two = decideBy({ ...base, state: 'CANCELLED', train2Cancelled: true });
+    expect(two).toMatchObject({ show: true, deadline: null });
+    expect(ids(two)).toEqual(['CANCELLED_AUTO', 'TDR']);
+    const one = decideBy({ ...base, state: 'CANCELLED' });
+    expect(one).toMatchObject({ show: true, deadline: hoursBefore(8) });
+  });
+  it('boarding part-way: warns that online cancelling can close earlier', () => {
+    expect(ids(decideBy({ ...base, joinsMidRoute: true }))).toContain('MID_ROUTE');
+    expect(ids(decideBy(base))).not.toContain('MID_ROUTE');
   });
   it('RAC/WL: no deadline, RAC line first', () => {
     const r = decideBy({ ...base, ticketStatus2: 'RAC_WL' });

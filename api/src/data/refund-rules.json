@@ -1,5 +1,5 @@
 {
-  "checkedOn": "2026-12-18",
+  "checkedOn": "2026-12-19",
   "appliesTo": "CONFIRMED e-tickets",
   "cancellationSlabs": [
     { "ruleId": "CANCEL_GT_72H", "hoursBeforeDeparture": 72, "deduction": "flat charge only", "deductionPct": null, "status": "VERIFY",
@@ -27,9 +27,12 @@
     { "ruleId": "UNSURE_STATUS", "when": "ticketStatus2 == UNSURE", "status": "VERIFY",
       "text": "These deadlines are for confirmed tickets. Check your ticket status on IRCTC.",
       "sourceUrl": "https://www.irctc.co.in" },
-    { "ruleId": "TDR_REMOVED", "when": "always", "status": "OK",
-      "text": "You no longer need to file a TDR for e-tickets; refunds are processed automatically on cancellation.",
-      "sourceUrl": "https://upstox.com/news/business-news/latest-updates/new-refund-rules-no-tdr-for-e-tickets-flexible-train-boarding-what-passengers-should-know/article-191221" }
+    { "ruleId": "TDR", "when": "always", "status": "VERIFY",
+      "text": "For other refunds, check on IRCTC whether you need to file a claim (called a TDR).",
+      "sourceUrl": "https://contents.irctc.co.in/en/eticketCancel.html" },
+    { "ruleId": "MID_ROUTE", "when": "train 2 starts before the boarding station", "status": "VERIFY",
+      "text": "Train 2 starts before your station. Online cancelling stops once its passenger chart is made, which can be earlier than this time. Cancel early to be safe.",
+      "sourceUrl": "https://contents.irctc.co.in/en/eticketCancel.html" }
   ],
   "disclaimer": "This is guidance, not official advice. Confirm on IRCTC or call 139."
 }

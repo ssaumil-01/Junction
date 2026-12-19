@@ -50,7 +50,7 @@ export interface TripItem {
   lastNotifiedState?: RiskState;
   lastNotifiedVersion?: number;
   notifyCount?: number;
-  decideBy?: Record<string, unknown>;
+  remindedDeadline?: IsoUtc; // the refund deadline we last sent a reminder for
   tripEndsAt: IsoUtc;
   expiresAt: number;
   [k: string]: unknown;
@@ -247,7 +247,7 @@ export class Db implements RateLimitStore {
     }));
   }
 
-  /** AP7: version-checked patch of trip fields (status, candidate, decideBy...). False if someone else wrote first. */
+  /** AP7: version-checked patch of trip fields (status, candidate...). False if someone else wrote first. */
   async updateTrip(tripId: string, version: number, fields: Partial<TripItem>): Promise<boolean> {
     const keys = Object.keys(fields).filter((k) => !['PK', 'SK', 'tripId', 'version'].includes(k));
     const names = Object.fromEntries(keys.map((k, i) => [`#f${i}`, k]));
@@ -275,6 +275,22 @@ export class Db implements RateLimitStore {
         UpdateExpression: 'SET lastNotifiedState = :s, lastNotifiedVersion = :v ADD notifyCount :one',
         ConditionExpression: '(attribute_not_exists(lastNotifiedState) OR lastNotifiedState <> :s) AND (attribute_not_exists(notifyCount) OR notifyCount < :max)',
         ExpressionAttributeValues: { ':s': state, ':v': statusVersion, ':one': 1, ':max': max },
+      }));
+      return true;
+    } catch (e) {
+      if (isConditionFail(e)) return false;
+      throw e;
+    }
+  }
+
+  /** One reminder per refund deadline, whoever gets there first. */
+  async claimReminder(tripId: string, deadline: IsoUtc): Promise<boolean> {
+    try {
+      await this.doc.send(new UpdateCommand({
+        TableName: this.table, Key: { PK: tripPk(tripId), SK: 'META' },
+        UpdateExpression: 'SET remindedDeadline = :d',
+        ConditionExpression: 'attribute_exists(PK) AND (attribute_not_exists(remindedDeadline) OR remindedDeadline <> :d)',
+        ExpressionAttributeValues: { ':d': deadline },
       }));
       return true;
     } catch (e) {

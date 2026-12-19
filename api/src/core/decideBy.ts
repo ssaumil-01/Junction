@@ -11,6 +11,9 @@ export interface DecideInput {
   linkedPnr: 'YES' | 'NO' | 'UNSURE';
   delay2Min: number;
   state: RiskState;
+  train2Cancelled?: boolean;
+  /** Train 2 starts its journey before the boarding station. */
+  joinsMidRoute?: boolean;
 }
 export interface DecideLine {
   ruleId: string;
@@ -28,7 +31,7 @@ export interface DecideResult {
   disclaimer: string;
 }
 
-const SHOW_STATES: RiskState[] = ['AT_RISK', 'LIKELY_MISS'];
+const SHOW_STATES: RiskState[] = ['AT_RISK', 'LIKELY_MISS', 'CANCELLED', 'DIVERTED'];
 const REMIND_STATES: RiskState[] = ['AT_RISK', 'LIKELY_MISS', 'MISSED', 'CANCELLED', 'DIVERTED'];
 
 function line(r: { ruleId: string; sourceUrl: string; status?: string }, text: string): DecideLine {
@@ -43,7 +46,9 @@ export function decideBy(i: DecideInput): DecideResult {
   let deductionPct: number | null = null;
   let ruleId: string;
 
-  if (i.ticketStatus2 === 'RAC_WL') {
+  if (i.train2Cancelled) {
+    ruleId = 'CANCELLED_AUTO'; // refunded automatically: nobody should cancel it themselves
+  } else if (i.ticketStatus2 === 'RAC_WL') {
     ruleId = 'RAC_WL';
     lines.push(line(ctx('RAC_WL'), ctx('RAC_WL').text));
   } else {
@@ -61,20 +66,21 @@ export function decideBy(i: DecideInput): DecideResult {
       const s = slabs[slabs.length - 1]!;
       deductionPct = s.deductionPct;
       ruleId = s.ruleId;
-      lines.push(line(s, 'The cancellation refund window has closed.'));
+      lines.push(line(s, 'The cancellation refund window has probably closed. Check IRCTC.'));
     }
     if (i.ticketStatus2 === 'UNSURE') lines.push(line(ctx('UNSURE_STATUS'), ctx('UNSURE_STATUS').text));
+    if (deadline && i.joinsMidRoute) lines.push(line(ctx('MID_ROUTE'), ctx('MID_ROUTE').text));
   }
 
   if (i.linkedPnr === 'YES') lines.push(line(ctx('LINKED_PNR'), ctx('LINKED_PNR').text));
   if (i.delay2Min > 180) lines.push(line(ctx('LEG2_LATE_3H'), ctx('LEG2_LATE_3H').text));
   if (i.state === 'CANCELLED') lines.push(line(ctx('CANCELLED_AUTO'), ctx('CANCELLED_AUTO').text));
-  lines.push(line(ctx('TDR_REMOVED'), ctx('TDR_REMOVED').text));
+  lines.push(line(ctx('TDR'), ctx('TDR').text));
 
   return { show: SHOW_STATES.includes(i.state), deadline, deductionPct, ruleId, lines, disclaimer: rules.disclaimer };
 }
 
-/** One reminder push in the last 60 min before the deadline, when at risk or worse (TRD §8). */
+/** One reminder per deadline, in its last 60 min, when at risk or worse (TRD §8). */
 export function reminderDue(now: IsoUtc, deadline: IsoUtc | null, state: RiskState, alreadySent: boolean): boolean {
   if (!deadline || alreadySent || !REMIND_STATES.includes(state)) return false;
   const t = Date.parse(now);

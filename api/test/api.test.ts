@@ -100,6 +100,9 @@ function deps(over: { provider?: TrainDataProvider; clock?: Clock; rlCount?: num
       async claimNotification() {
         return false;
       },
+      async claimReminder() {
+        return false;
+      },
     },
   };
   return { d, puts, rlKeys, trips, pushes, sent, emails, mailed };

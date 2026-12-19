@@ -63,14 +63,22 @@ export function buildTrip(a: {
 // so the UI must tell people to type the train number there.
 const NTES_URL = 'https://enquiry.indianrail.gov.in/mntes/';
 
+/** Refund deadlines for train 2 as things stand at `now`. */
+export function decideFor(trip: TripItem, now: IsoUtc) {
+  const l2 = trip.legs[1];
+  const s = trip.status!;
+  return decideBy({
+    now, d2s: l2.schedDepChange as IsoUtc, ticketStatus2: trip.ticketStatus2, linkedPnr: trip.linkedPnr, delay2Min: s.delay2Min, state: s.state,
+    train2Cancelled: s.reason === 'CANCELLED_2',
+    joinsMidRoute: ((l2.stops as string[] | undefined)?.indexOf(String(l2.fromStn)) ?? 0) > 0,
+  });
+}
+
 export function tripView(trip: TripItem, opts: { isOwner: boolean; now: Date; alerts?: { push: boolean; email: boolean } }) {
   const [l1, l2] = trip.legs;
   const s = trip.status!;
   const ch = trip.change as Record<string, unknown>;
-  const d = decideBy({
-    now: opts.now.toISOString(), d2s: l2.schedDepChange as IsoUtc, ticketStatus2: trip.ticketStatus2, linkedPnr: trip.linkedPnr,
-    delay2Min: s.delay2Min, state: s.state,
-  });
+  const d = decideFor(trip, opts.now.toISOString());
   return {
     tripId: trip.tripId,
     isOwner: opts.isOwner,

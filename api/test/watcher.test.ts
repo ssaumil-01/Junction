@@ -88,6 +88,12 @@ function setup(script: FakeScript = {}) {
         trips.set(id, { ...t, lastNotifiedState: state, lastNotifiedVersion: statusVersion, notifyCount: (t.notifyCount ?? 0) + 1 });
         return true;
       },
+      async claimReminder(id, deadline) {
+        const t = trips.get(id)!;
+        if (t.remindedDeadline === deadline) return false;
+        trips.set(id, { ...t, remindedDeadline: deadline });
+        return true;
+      },
       async getEmail() { return { email: 'a@example.com' }; },
       async listPush() { return [...subs.values()]; },
       async deletePush(_id, idHash) { subs.delete(`PUSH#${idHash}`); },
@@ -135,6 +141,37 @@ describe('watcher scenarios', () => {
     expect(s.sent[0]).toMatchObject({ body: 'About 15 min to change at New Delhi. 99901 is 1 hr 20 min late.', url: `/t/${'T'.repeat(21)}`, tag: 'T'.repeat(21) });
     expect(s.mailed).toEqual(s.sent.map((n) => `a@example.com ${n.title}`)); // the email goes out alongside
     expect(s.trip()).toMatchObject({ lastNotifiedState: 'MISSED', notifyCount: 3 });
+  });
+
+  it('reminds once in the last hour before the refund deadline, and never when the change looks fine', async () => {
+    // Train 2 leaves 8:00 am IST, so the 8 h deadline is midnight IST (18:30Z).
+    const bad = setup({ live: { [L1]: [run1('2026-12-18T15:00:00Z', 200), run1('2026-12-18T17:45:00Z', 200), run1('2026-12-18T18:00:00Z', 200), run1('2026-12-18T18:40:00Z', 200)] } });
+    await bad.at('2026-12-18T15:00:00Z', W1);
+    await bad.at('2026-12-18T15:05:00Z', W1);
+    expect(bad.sent.map((n) => n.title)).toEqual(["❌ You'll probably miss 99902"]);
+    expect(bad.sent[0]!.body).toContain('Decide by 12:00 am, 19 Dec');
+    for (const t of ['17:45', '18:00', '18:40']) await bad.at(`2026-12-18T${t}:00Z`, W1);
+    expect(bad.sent.slice(1).map((n) => n.title)).toEqual(['⏰ 45 min left to decide']);
+    expect(bad.mailed).toHaveLength(2);
+
+    const fine = setup({ live: { [L1]: [run1('2026-12-18T17:45:00Z', 0)] } });
+    await fine.at('2026-12-18T17:45:00Z', W1);
+    expect(fine.sent).toEqual([]);
+  });
+
+  it('gives the same spare time whichever train was checked last while a delay is growing', async () => {
+    const s = setup({
+      live: {
+        [L1]: [run1('2026-12-18T22:30:00Z', 10), run1('2026-12-18T23:30:00Z', 40)],
+        [L2]: [{ trainNo: '99902', runDate: '2026-12-19', observedAt: '2026-12-18T23:30:00Z', state: 'NOT_STARTED', delayMin: 0 }],
+      },
+    });
+    await s.at('2026-12-18T22:30:00Z', W1);
+    await s.at('2026-12-18T23:30:00Z', W1);
+    const slack = s.trip().status!.slackMin;
+    await s.at('2026-12-18T23:30:00Z', W2);
+    expect(s.trip().status!.slackMin).toBe(slack);
+    expect(slack).toBeLessThan(55); // 120 - 40 late - 25 to change = 55, less because the delay is growing
   });
 
   it('removes a phone whose subscription is gone (410), keeping the new state', async () => {

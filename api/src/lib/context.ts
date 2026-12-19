@@ -15,7 +15,7 @@ export interface Secrets {
 /** What handlers need; tests pass fakes. */
 export interface Deps {
   clock: Clock;
-  db: Pick<Db, 'getCache' | 'putCache' | 'hitRateLimit' | 'createTrip' | 'getTrip' | 'deleteTrip' | 'listPush' | 'putPush' | 'deletePush' | 'getEmail' | 'putEmail' | 'deleteEmail' | 'getWatch' | 'updateWatch' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification'>;
+  db: Pick<Db, 'getCache' | 'putCache' | 'hitRateLimit' | 'createTrip' | 'getTrip' | 'deleteTrip' | 'listPush' | 'putPush' | 'deletePush' | 'getEmail' | 'putEmail' | 'deleteEmail' | 'getWatch' | 'updateWatch' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification' | 'claimReminder'>;
   provider: TrainDataProvider;
   salt: () => Promise<string>;
   push: PushSender;

@@ -120,6 +120,13 @@ describe('watcher patterns', () => {
     expect(await db.claimNotification('V1StGXR8_Z5jdHi6B-myT', 'AT_RISK', 9, 6)).toBe(false);
   });
 
+  it('lets only one sender claim the reminder for a deadline', async () => {
+    ddb.on(UpdateCommand).resolves({});
+    expect(await db.claimReminder('V1StGXR8_Z5jdHi6B-myT', '2026-12-18T18:30:00Z')).toBe(true);
+    ddb.on(UpdateCommand).rejects(condFail());
+    expect(await db.claimReminder('V1StGXR8_Z5jdHi6B-myT', '2026-12-18T18:30:00Z')).toBe(false);
+  });
+
   it('finishing a watch removes it from the due index', async () => {
     ddb.on(UpdateCommand).resolves({});
     await db.updateWatch('TRAIN#99901#2026-12-18', 3, { nextPollAt: '2026-12-19T00:00:00Z', consecutiveErrors: 0, finish: true });

@@ -2,7 +2,8 @@
 // Never logs endpoints, addresses, keys or anything else that identifies a person.
 import { SendEmailCommand, SESClient } from '@aws-sdk/client-ses';
 import webpush from 'web-push';
-import { formatIst } from '../core/runDate';
+import { formatIst, minutesBetween } from '../core/runDate';
+import { decideFor } from '../core/trip';
 import type { RiskState } from '../providers/types';
 import type { Clock } from './clock';
 import type { Db, PushSub, TripItem } from './db';
@@ -34,6 +35,26 @@ export function dur(min: number): string {
 const notice = (trip: TripItem, title: string, body: string): Notice => ({ title, body, url: `/t/${trip.tripId}`, tag: trip.tripId });
 const stnName = (trip: TripItem, code: unknown) => trip.names?.[String(code)] ?? String(code);
 
+/** "11:40 pm, 18 Dec to save about 50% of the train 2 fare", or '' when no refund deadline is left. */
+function decideText(trip: TripItem): string {
+  const d = decideFor(trip, trip.status!.computedAt);
+  if (!d.deadline) return '';
+  const saves = d.deductionPct === null ? 'most' : `about ${100 - d.deductionPct}%`;
+  return `${formatIst(d.deadline)} to save ${saves} of the train 2 fare${trip.ticketStatus2 === 'CONFIRMED' ? '' : ', if your ticket is confirmed'}.`;
+}
+const decideLine = (trip: TripItem) => {
+  const t = decideText(trip);
+  return t && ` Decide by ${t}`;
+};
+
+/** Sent in the last hour before a refund deadline, when the change still looks bad. */
+export function reminderNotice(trip: TripItem): Notice {
+  const s = trip.status!;
+  const left = minutesBetween(s.computedAt, decideFor(trip, s.computedAt).deadline!);
+  const why = s.state === 'LIKELY_MISS' ? "You'll probably miss it." : s.state === 'DIVERTED' ? `${trip.legs[0].trainNo} is diverted.` : 'Your connection is at risk.';
+  return notice(trip, `⏰ ${dur(left)} left to decide`, `Cancel ${trip.legs[1].trainNo} before ${decideText(trip)} ${why}`);
+}
+
 /** Sent once to a phone when it signs up, so the owner sees alerts work: the current warning if there is one. */
 export function watchNotice(trip: TripItem): Notice {
   const s = trip.status!;
@@ -51,21 +72,23 @@ export function noticeFor(trip: TripItem, state: RiskState, prev: RiskState | un
   const [l1, l2] = trip.legs;
   const stn = stnName(trip, trip.change.arriveStn);
   const late = s.delay1Min > 0 ? `${l1.trainNo} is ${dur(s.delay1Min)} late.` : `${l1.trainNo} is on time.`;
-  // Decide-by (3.4) and Plan B (3.5) lines join these bodies once those exist.
+  // Plan B (3.5) lines join these bodies once that exists.
   switch (state) {
     case 'TIGHT':
       return notice(trip, '🟡 Connection getting tight', `About ${dur(s.slackMin)} to change at ${stn}. ${late}`);
     case 'AT_RISK':
-      return notice(trip, '⚠️ Connection at risk', `Only about ${dur(s.slackMin)} to change at ${stn}. ${late}`);
+      return notice(trip, '⚠️ Connection at risk', `Only about ${dur(s.slackMin)} to change at ${stn}. ${late}${decideLine(trip)}`);
     case 'LIKELY_MISS':
       return notice(trip, `❌ You'll probably miss ${l2.trainNo}`,
-        `${late} It reaches ${stn} around ${formatIst(s.eta1)}; ${l2.trainNo} leaves at ${formatIst(s.etd2)}.`);
+        `${late} It reaches ${stn} around ${formatIst(s.eta1)}; ${l2.trainNo} leaves at ${formatIst(s.etd2)}.${decideLine(trip)}`);
     case 'ON_TRACK':
       return prev && RISKY.includes(prev) ? notice(trip, '✅ Back on track', `Delays eased. About ${dur(s.slackMin)} to change at ${stn}.`) : null;
     case 'CANCELLED': {
       const no = s.reason === 'CANCELLED_2' ? l2.trainNo : l1.trainNo;
-      return notice(trip, `🚫 ${no} cancelled`, 'Confirm on NTES or call 139, then look for a later train.');
+      return notice(trip, `🚫 ${no} cancelled`, `Confirm on NTES or call 139, then look for a later train.${decideLine(trip)}`);
     }
+    case 'DIVERTED':
+      return notice(trip, `↪️ ${l1.trainNo} is diverted`, `It may not stop at ${stn}. Confirm on NTES or call 139.${decideLine(trip)}`);
     case 'MISSED':
       return notice(trip, `⛔ ${l2.trainNo} has left`, `Ask at the enquiry counter or check NTES for later trains to ${stnName(trip, l2.toStn)}.`);
     default:

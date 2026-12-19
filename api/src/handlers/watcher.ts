@@ -1,17 +1,19 @@
 // Scheduled every 5 minutes (EventBridge Scheduler). TRD §9: poll per train run, then re-evaluate every linked trip.
 import { applyHysteresis } from '../core/hysteresis';
 import { nextPoll, staleLimitMin } from '../core/polling';
+import { reminderDue } from '../core/decideBy';
 import { evaluateRisk, leg1Arrived, trendPerHour } from '../core/risk';
 import { addMinutes, minutesBetween } from '../core/runDate';
+import { decideFor } from '../core/trip';
 import { liveDeps } from '../lib/context';
 import type { Clock } from '../lib/clock';
 import { trainPk, type Db, type TripItem, type WatchItem, type WatchLast } from '../lib/db';
-import { emailTrip, MAX_ALERTS_PER_TRIP, noticeFor, sendToTrip, type EmailSender, type PushSender } from '../lib/notify';
+import { emailTrip, MAX_ALERTS_PER_TRIP, noticeFor, reminderNotice, sendToTrip, type EmailSender, type PushSender } from '../lib/notify';
 import { UpstreamError, type IsoUtc, type LiveStatus, type RiskState, type TrainDataProvider } from '../providers/types';
 
 export interface WatcherDeps {
   clock: Clock;
-  db: Pick<Db, 'dueWatches' | 'updateWatch' | 'getWatch' | 'linkedTripIds' | 'getTrip' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification' | 'listPush' | 'deletePush' | 'getEmail'>;
+  db: Pick<Db, 'dueWatches' | 'updateWatch' | 'getWatch' | 'linkedTripIds' | 'getTrip' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification' | 'claimReminder' | 'listPush' | 'deletePush' | 'getEmail'>;
   provider: TrainDataProvider;
   push: PushSender;
   email: EmailSender;
@@ -20,7 +22,7 @@ export interface WatcherDeps {
 
 /** What an on-demand refresh needs (the API passes its own deps). */
 export type RefreshDeps = Pick<WatcherDeps, 'clock' | 'provider' | 'push' | 'email'> & {
-  db: Pick<Db, 'updateWatch' | 'getWatch' | 'getTrip' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification' | 'listPush' | 'deletePush' | 'getEmail'>;
+  db: Pick<Db, 'updateWatch' | 'getWatch' | 'getTrip' | 'updateTrip' | 'putObs' | 'recentObs' | 'claimNotification' | 'claimReminder' | 'listPush' | 'deletePush' | 'getEmail'>;
 };
 
 const CONCURRENCY = 4;
@@ -56,7 +58,7 @@ function plan(roles: Role[], last: WatchLast | undefined, now: IsoUtc, quotaUsed
 
 const toLive = (l: WatchLast | undefined): LiveStatus | undefined => (l?.state && l.observedAt ? (l as LiveStatus) : undefined);
 
-async function evaluate(d: RefreshDeps, r: Role, mine: LiveStatus, myInterval: number, trend: number, now: IsoUtc): Promise<RiskState | null> {
+async function evaluate(d: RefreshDeps, r: Role, mine: LiveStatus, myInterval: number, myTrend: number, now: IsoUtc): Promise<RiskState | null> {
   const { leg } = r;
   let trip: TripItem | undefined = r.trip;
   // Both trains of a trip are often polled in the same second. The loser of that race must try again:
@@ -65,6 +67,8 @@ async function evaluate(d: RefreshDeps, r: Role, mine: LiveStatus, myInterval: n
     const other = trip.legs[leg === 0 ? 1 : 0];
     const otherWatch = await d.db.getWatch(trainPk(other.trainNo, other.runDate, trip.replay?.set));
     const otherLive = toLive(otherWatch?.last);
+    // Train 1's trend counts whichever train was just checked, or the spare time would jump between checks.
+    const trend1PerHour = leg === 0 ? myTrend : otherWatch ? trendPerHour(await d.db.recentObs(otherWatch.PK, d.clock.now()), now) : 0;
     const ch = trip.change as { arriveStn: string; departStn: string };
     const s = trip.status;
     const [live1, live2] = leg === 0 ? [mine, otherLive] : [otherLive, mine];
@@ -75,14 +79,16 @@ async function evaluate(d: RefreshDeps, r: Role, mine: LiveStatus, myInterval: n
       // Stop codes in route order, stored at create time (for passed/arrived detection).
       leg1Stops: (trip.legs[0].stops as string[] | undefined) ?? [], leg2Stops: (trip.legs[1].stops as string[] | undefined) ?? [],
       ...(live1 ? { live1 } : {}), ...(live2 ? { live2 } : {}),
-      ...(leg === 0 ? { trend1PerHour: trend } : {}),
+      trend1PerHour,
       // Each leg is polled at its own pace; only call data stale if it is older than the slower plan allows.
       staleAfterMin: staleLimitMin(Math.max(myInterval, otherWatch?.last?.intervalMin ?? 0)),
     });
     const h = applyHysteresis({ state: s.state, candidateState: trip.candidateState ?? null, candidateCount: trip.candidateCount ?? 0 }, risk);
     const status = { ...risk, state: h.state, computedAt: now };
     if (await d.db.updateTrip(trip.tripId, trip.version, { status, candidateState: h.candidateState ?? h.state, candidateCount: h.candidateCount })) {
-      if (h.state !== s.state) await alert(d, { ...trip, version: trip.version + 1, status });
+      const next = { ...trip, version: trip.version + 1, status };
+      if (h.state !== s.state) await alert(d, next);
+      else await remind(d, next);
       return h.state;
     }
     trip = await d.db.getTrip(trip.tripId, d.clock.now());
@@ -99,6 +105,20 @@ async function alert(d: RefreshDeps, trip: TripItem): Promise<void> {
   } catch (e) {
     // The new state is already saved; a failed alert must not make the watch poll again.
     console.error('alert failed', trip.tripId, (e as Error)?.name);
+  }
+}
+
+/** One nudge in the last hour before a refund deadline (TRD §8). */
+// shortcut: a trip whose train 1 is cancelled stops being watched, so its only Decide-by notice is the cancellation alert; watch it until the deadline if that proves too easy to miss
+async function remind(d: RefreshDeps, trip: TripItem): Promise<void> {
+  const { state, computedAt } = trip.status!;
+  const { deadline } = decideFor(trip, computedAt);
+  try {
+    if (!deadline || !reminderDue(computedAt, deadline, state, trip.remindedDeadline === deadline) || !(await d.db.claimReminder(trip.tripId, deadline))) return;
+    const n = reminderNotice(trip);
+    await Promise.all([sendToTrip(d, trip, n), emailTrip(d, trip, n)]);
+  } catch (e) {
+    console.error('reminder failed', trip.tripId, (e as Error)?.name);
   }
 }
 

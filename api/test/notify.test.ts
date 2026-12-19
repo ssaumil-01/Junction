@@ -1,13 +1,13 @@
 import { SendEmailCommand, SESClient } from '@aws-sdk/client-ses';
 import { mockClient } from 'aws-sdk-client-mock';
 import { describe, expect, it } from 'vitest';
-import { dur, noticeFor, sendToTrip, sesSender, watchNotice } from '../src/lib/notify';
+import { dur, noticeFor, reminderNotice, sendToTrip, sesSender, watchNotice } from '../src/lib/notify';
 import type { PushSub, TripItem } from '../src/lib/db';
 
 // Synthetic trains (99xxx). Times are UTC; copy shows IST.
 const trip = (over: Partial<NonNullable<TripItem['status']>> = {}): TripItem =>
   ({
-    tripId: 'T'.repeat(21), legs: [{ trainNo: '99901', trainName: 'A', runDate: '2026-12-18' }, { trainNo: '99902', trainName: 'B', runDate: '2026-12-19', toStn: 'BPL' }],
+    tripId: 'T'.repeat(21), legs: [{ trainNo: '99901', trainName: 'A', runDate: '2026-12-18' }, { trainNo: '99902', trainName: 'B', runDate: '2026-12-19', toStn: 'BPL', schedDepChange: '2026-12-19T02:10:00Z' }],
     change: { arriveStn: 'NDLS', departStn: 'NDLS' }, names: { NDLS: 'New Delhi', BPL: 'Bhopal' },
     status: { state: 'ON_TRACK', stale: false, slackMin: 40, slackLowMin: 30, slackHighMin: 50, eta1: '2026-12-19T01:30:00Z', etd2: '2026-12-19T02:10:00Z', delay1Min: 45, delay2Min: 0, requiredTransferMin: 25, reason: 'LEG1_DELAY', dataAsOf: '2026-12-19T00:00:00Z', computedAt: '2026-12-19T00:00:00Z', ...over },
   }) as unknown as TripItem;
@@ -24,6 +24,28 @@ describe('alert copy', () => {
       url: `/t/${'T'.repeat(21)}`, tag: 'T'.repeat(21),
     });
     expect(noticeFor(trip({ reason: 'CANCELLED_2' }), 'CANCELLED', undefined)!.title).toBe('🚫 99902 cancelled');
+  });
+
+  it('adds the Decide-by time to a warning, and only while there is still money to save', () => {
+    const at = (computedAt: string, ticketStatus2: string, state: 'AT_RISK' | 'CANCELLED' | 'DIVERTED' = 'AT_RISK', reason = 'LEG1_DELAY') => {
+      const t = { ...trip({ slackMin: 7, computedAt, state, reason } as never), ticketStatus2 } as TripItem;
+      return noticeFor(t, state, undefined)!.body;
+    };
+    // Train 2 leaves 7:40 am IST on 19 Dec, so the 8 h line is 11:40 pm on 18 Dec.
+    expect(at('2026-12-18T12:00:00Z', 'CONFIRMED')).toBe('Only about 7 min to change at New Delhi. 99901 is 45 min late. Decide by 11:40 pm, 18 Dec to save about 50% of the train 2 fare.');
+    expect(at('2026-12-18T12:00:00Z', 'UNSURE')).toMatch(/fare, if your ticket is confirmed\.$/);
+    expect(at('2026-12-18T12:00:00Z', 'RAC_WL')).not.toContain('Decide by');
+    expect(at('2026-12-18T18:30:00Z', 'CONFIRMED')).not.toContain('Decide by');
+    expect(at('2026-12-18T12:00:00Z', 'CONFIRMED', 'CANCELLED', 'CANCELLED_1')).toContain('Decide by 11:40 pm, 18 Dec');
+    expect(at('2026-12-18T12:00:00Z', 'CONFIRMED', 'CANCELLED', 'CANCELLED_2')).not.toContain('Decide by');
+    expect(at('2026-12-18T12:00:00Z', 'CONFIRMED', 'DIVERTED')).toContain('may not stop at New Delhi');
+  });
+
+  it('the reminder says how long is left and what cancelling saves', () => {
+    expect(reminderNotice({ ...trip({ state: 'LIKELY_MISS', computedAt: '2026-12-18T17:25:00Z' }), ticketStatus2: 'CONFIRMED' } as TripItem)).toMatchObject({
+      title: '⏰ 45 min left to decide',
+      body: "Cancel 99902 before 11:40 pm, 18 Dec to save about 50% of the train 2 fare. You'll probably miss it.",
+    });
   });
 
   it('only says "back on track" after a warning, and never for start-up states', () => {
