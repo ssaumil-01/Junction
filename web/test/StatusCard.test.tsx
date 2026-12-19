@@ -25,8 +25,8 @@ const CASES: [State, Partial<TripView['status']>, string, string, string, string
   ['DONE', {}, '🎉', 'ok', 'Connection done', "Have a safe journey. We'll delete this trip soon."],
   ['CANCELLED', { reason: 'CANCELLED_2' }, '🚫', 'risk', 'Train 99902 is cancelled', 'Refunds for cancelled trains are automatic. See other trains below.'],
   ['CANCELLED', { reason: 'CANCELLED_1' }, '🚫', 'risk', 'Train 99901 is cancelled', "The refund for train 1 is automatic. If you can't reach New Delhi another way, decide about train 2 below."],
-  ['DIVERTED', { reason: 'DIVERTED_1' }, '↪️', 'risk', 'Train 99901 is diverted', 'It may not reach New Delhi. Check NTES, and see other trains below.'],
-  ['DIVERTED', { reason: 'DIVERTED_2' }, '↪️', 'risk', 'Train 99902 is diverted', 'It may not stop at New Delhi or Bhopal. Check NTES, and see other trains below.'],
+  ['DIVERTED', { reason: 'DIVERTED_1', skips: ['LKO', 'NDLS'] }, '↪️', 'risk', 'Train 99901 has changed its route', 'It may not stop at Lucknow or New Delhi. Check NTES, and see other trains below.'],
+  ['DIVERTED', { reason: 'DIVERTED_2', skips: ['BPL'] }, '↪️', 'risk', 'Train 99902 has changed its route', 'It may not stop at Bhopal. Check NTES, and see other trains below.'],
   ['RESCHEDULED', { reason: 'RESCHEDULED_2' }, '🕒', 'tight', 'Train 99902 was rescheduled', "New departure 8:00\u00a0am. We've updated your connection."],
 ];
 
@@ -50,7 +50,7 @@ describe('StatusCard', () => {
 
   it('speaks Hindi', () => {
     show(view('AT_RISK'), 'hi');
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('कनेक्शन खतरे में है');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('कनेक्शन ख़तरे में है');
     expect(screen.getByRole('status').textContent).toContain('40 मिनट लेट');
   });
 });

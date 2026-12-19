@@ -92,9 +92,8 @@
   "line_DONE": "Have a safe journey. We'll delete this trip soon.",
   "state_CANCELLED": "Train {no} is cancelled",
   "line_CANCELLED": "Refunds for cancelled trains are automatic. See other trains below.",
-  "state_DIVERTED": "Train {no} is diverted",
-  "line_DIVERTED": "It may not reach {stn}. Check NTES, and see other trains below.",
-  "line_DIVERTED_2": "It may not stop at {from} or {to}. Check NTES, and see other trains below.",
+  "state_DIVERTED": "Train {no} has changed its route",
+  "line_DIVERTED": "It may not stop at {stops}. Check NTES, and see other trains below.",
   "state_RESCHEDULED": "Train {no} was rescheduled",
   "line_RESCHEDULED": "New departure {time}. We've updated your connection.",
 
@@ -106,7 +105,8 @@
   "tl_late": "{dur} late",
   "tl_on_time": "On time",
   "tl_cancelled": "Cancelled",
-  "tl_diverted": "Diverted",
+  "or": " or ",
+  "tl_diverted": "Route changed",
   "tl_change": "Change trains",
   "tl_need": "You need about {dur} to change",
   "tl_same": "Same station",
@@ -177,6 +177,10 @@
   "planb_late": "Running {dur} late",
   "planb_sched": "Scheduled time",
   "planb_seats": "Check seats on IRCTC",
+
+  "edit_title": "Change your answers",
+  "edit_saving": "Saving…",
+  "edit_saved": "Saved. The status above is up to date.",
 
   "share_btn": "Share with family",
   "share_text": "Track my train connection:",

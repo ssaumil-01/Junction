@@ -1,19 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
+import { Questions } from '../components/Questions';
 import { ApiErr, createTrip } from '../lib/api';
-import { requestOf, useDraft, type Draft } from '../lib/draft';
-import { useI18n, type Key } from '../lib/i18n';
+import { requestOf, useDraft } from '../lib/draft';
+import { useI18n } from '../lib/i18n';
 import { cacheView, saveOwner } from '../lib/store';
 import { enablePush, pushAllowed } from '../lib/push';
 import { useErrorText, useGo, useToast } from '../lib/ui';
-
-type Group<K extends keyof Draft> = { key: K; q: Key; help?: Key; options: [Draft[K], Key][] };
-
-const GROUPS = [
-  { key: 'extraBufferMin', q: 'q_extra', options: [[0, 'extra_0'], [15, 'extra_15'], [30, 'extra_30']] } as Group<'extraBufferMin'>,
-  { key: 'linkedPnr', q: 'q_linked', help: 'linked_help', options: [['YES', 'yes'], ['NO', 'no'], ['UNSURE', 'not_sure']] } as Group<'linkedPnr'>,
-  { key: 'ticketStatus2', q: 'q_ticket2', options: [['CONFIRMED', 't2_confirmed'], ['RAC_WL', 't2_racwl'], ['UNSURE', 'not_sure']] } as Group<'ticketStatus2'>,
-];
 
 /** S3: three questions with safe defaults already chosen, then Start watching. */
 export function SetupOptions() {
@@ -58,20 +51,7 @@ export function SetupOptions() {
   return (
     <>
       <h1>{t('options_title')}</h1>
-      {GROUPS.map((g) => (
-        <fieldset key={g.key} className="chips">
-          <legend>{t(g.q)}</legend>
-          {g.help && <p className="hint">{t(g.help)}</p>}
-          <div className="chip-row">
-            {g.options.map(([value, label]) => (
-              <label key={String(value)} className="chip">
-                <input type="radio" name={g.key} checked={d[g.key] === value} onChange={() => update({ [g.key]: value })} />
-                <span>{t(label)}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      ))}
+      <Questions values={d} onChange={update} />
       {error && (
         <p className="alert" ref={errorRef} tabIndex={-1} role="alert">
           {error}

@@ -795,6 +795,20 @@ a.link {
   display: grid;
   gap: var(--s3);
 }
+.edit {
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+}
+.edit summary {
+  min-height: var(--tap);
+  padding: var(--s3) var(--s4);
+  font-weight: 650;
+  cursor: pointer;
+}
+.edit .chips,
+.edit > p {
+  padding: var(--s3) var(--s4);
+}
 .btn-wide {
   width: 100%;
 }

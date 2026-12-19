@@ -31,7 +31,7 @@ export type TripView = {
   ];
   change: { arriveStn: string; departStn: string; sameStation: boolean; requiredTransferMin: number; mode: 'walk' | 'metro' | 'cab' };
   status: {
-    state: State; stale: boolean; slackMin: number; slackLowMin: number; slackHighMin: number; reason: string;
+    state: State; stale: boolean; slackMin: number; slackLowMin: number; slackHighMin: number; reason: string; skips?: string[];
     computedAt: string; dataAsOf?: string; source: 'RailRadar' | 'Replay';
   };
   names: Record<string, string>;
@@ -80,4 +80,5 @@ export const getTrip = (id: string, ownerToken?: string, signal?: AbortSignal) =
 export const getPlanB = (id: string, signal?: AbortSignal) => call<PlanB>(`/trips/${id}/plan-b`, { signal });
 /** Asks the server to check the trains now (it does so at most every 5 min) and returns the new view. */
 export const refreshTrip = (id: string, ownerToken?: string, signal?: AbortSignal) => call<TripView>(`/trips/${id}/refresh`, { method: 'POST', ownerToken, signal });
+export const patchTrip = (id: string, ownerToken: string, changes: Partial<TripChoices>) => call<TripView>(`/trips/${id}`, { method: 'PATCH', ownerToken, body: changes });
 export const deleteTrip = (id: string, ownerToken: string) => call<void>(`/trips/${id}`, { method: 'DELETE', ownerToken });

@@ -22,6 +22,7 @@ export function useStatusText() {
   const { t, lang } = useI18n();
   return (v: TripView) => {
     const s = v.status;
+    const leg = v.legs[affectedTrain(v) === v.legs[1].trainNo ? 1 : 0];
     const vars = {
       slack: formatDur(s.slackMin, lang),
       low: Math.round(s.slackLowMin),
@@ -30,13 +31,11 @@ export function useStatusText() {
       d1: formatDur(v.legs[0].delayMin, lang),
       no: affectedTrain(v),
       time: formatTime(v.legs[1].etd, lang),
-      from: v.names[v.change.departStn] ?? v.change.departStn,
-      to: v.names[v.legs[1].toStn] ?? v.legs[1].toStn,
+      stops: (s.skips ?? [leg.toStn]).map((c) => v.names[c] ?? c).join(t('or')),
     };
     if (s.state === 'MISSED') vars.stn = v.names[v.legs[1].toStn] ?? v.legs[1].toStn;
-    if (s.state === 'DIVERTED') vars.stn = v.names[v.change.arriveStn] ?? v.change.arriveStn;
     // A range like "700–760 min" is noise; show it only while it is short enough to read at a glance.
-    const lineKey = (s.state === 'ON_TRACK' && s.slackHighMin < 120 ? 'line_ON_TRACK_range' : s.reason === 'CANCELLED_1' || s.reason === 'DIVERTED_2' ? `line_${s.reason}` : `line_${s.state}`) as Key;
+    const lineKey = (s.state === 'ON_TRACK' && s.slackHighMin < 120 ? 'line_ON_TRACK_range' : s.reason === 'CANCELLED_1' ? 'line_CANCELLED_1' : `line_${s.state}`) as Key;
     return { headline: t(`state_${s.state}` as Key, vars), line: t(lineKey, vars) };
   };
 }

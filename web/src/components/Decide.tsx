@@ -12,7 +12,7 @@ export function useDecideText() {
     const left = d.deadline ? Date.parse(d.deadline) - now : 0;
     if (d.deadline && left > 0) {
       const cost = d.deductionPct === null ? t('decide_flat') : t('decide_pct', { pct: d.deductionPct });
-      const after = d.ruleId === 'CANCEL_24_8H' ? `${t('decide_last')} ${t('decide_early')}` : t('decide_more');
+      const after = d.deductionPct === 50 ? `${t('decide_last')} ${t('decide_early')}` : t('decide_more');
       return { title: t('decide_by', { when: formatWhen(d.deadline, lang, new Date(now)) }), body: `${t('decide_left', { dur: formatDur(left / 60_000, lang) })} ${cost} ${after}` };
     }
     if (d.deadline) return { body: t('decide_just_passed') };

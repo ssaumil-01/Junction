@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { AlertsSwitch } from '../components/AlertsSwitch';
 import { BatteryTip } from '../components/BatteryTip';
 import { DecideCard } from '../components/Decide';
+import { EditTrip } from '../components/EditTrip';
 import { EmailAlerts } from '../components/EmailAlerts';
 import { PlanBPreview } from '../components/PlanB';
 import { ShareTrip } from '../components/ShareTrip';
@@ -44,15 +45,15 @@ export function Trip() {
   const [now, setNow] = useState(Date.now);
   const [checking, setChecking] = useState(true); // true on open: never show a saved age before we have asked
 
+  const show = useCallback((v: TripView) => {
+    cacheView(v);
+    setLoad({ view: v, gone: false, offline: false });
+    setNow(Date.now());
+  }, []);
   const refresh = useCallback(
     (signal?: AbortSignal) =>
       getTrip(tripId, ownerToken(tripId), signal)
         .then(async (view) => {
-          const show = (v: TripView) => {
-            cacheView(v);
-            setLoad({ view: v, gone: false, offline: false });
-            setNow(Date.now());
-          };
           show(view); // the saved answer at once, then a live check if that answer is old
           if (view.replay || FINAL.includes(view.status.state) || Date.now() - Date.parse(view.status.computedAt) < FRESH_MS) return;
           setChecking(true);
@@ -70,7 +71,7 @@ export function Trip() {
           } else setLoad((l) => ({ ...l, offline: e instanceof ApiErr && e.code === 'OFFLINE' }));
         })
         .finally(() => !signal?.aborted && setChecking(false)),
-    [tripId],
+    [tripId, show],
   );
 
   useEffect(() => {
@@ -170,6 +171,7 @@ export function Trip() {
 
       {v.isOwner && (
         <section className="owner">
+          {v.owner && !final && <EditTrip tripId={tripId} owner={v.owner} onChanged={show} />}
           {!final && <ShareTrip tripId={tripId} />}
           <button type="button" className="btn btn-quiet" onClick={stopWatching}>
             {t('stop_btn')}

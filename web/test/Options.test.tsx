@@ -73,6 +73,29 @@ describe('status page: options when the change is in danger', () => {
   });
 });
 
+describe('changing the answers', () => {
+  const owner = { extraBufferMin: 0 as const, linkedPnr: 'UNSURE' as const, ticketStatus2: 'CONFIRMED' as const, alerts: { push: true, email: false } };
+  it('saves a tap at once and shows the new status', async () => {
+    trip = view('ON_TRACK', { owner });
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => json(init?.method === 'PATCH' ? view('TIGHT', { owner: { ...owner, extraBufferMin: 30 } }) : trip));
+    vi.stubGlobal('fetch', fetchMock);
+    open();
+    fireEvent.click(await screen.findByText('Change your answers'));
+    fireEvent.click(screen.getByLabelText('+30 min (elderly, wheelchair)'));
+    expect(await screen.findByText('Saved. The status above is up to date.')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Tight but likely OK');
+    const patch = fetchMock.mock.calls.find(([, i]) => i?.method === 'PATCH')!;
+    expect(patch[1]!.body).toBe('{"extraBufferMin":30}');
+  });
+  it('is not there for family', async () => {
+    trip = view('ON_TRACK', { isOwner: false });
+    localStorage.clear();
+    open();
+    expect(await screen.findByText(/read-only/)).toBeTruthy();
+    expect(screen.queryByText('Change your answers')).toBeNull();
+  });
+});
+
 describe('Plan B page', () => {
   it('lists later trains, how to reach another station, and says when live timing is unknown', async () => {
     open('/plan-b');
