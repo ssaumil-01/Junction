@@ -21,14 +21,14 @@ export function usePlanB(tripId: string) {
   return { trains, retry: useCallback(() => setTries((n) => n + 1), []) };
 }
 
-export function PlanBCard({ train: p, finalStn, now }: { train: PlanBTrain; finalStn: string; now: number }) {
+export function PlanBCard({ train: p, finalStn, now, heading: H = 'h3' }: { train: PlanBTrain; finalStn: string; now: number; heading?: 'h2' | 'h3' }) {
   const { t, lang } = useI18n();
   const when = (iso: string) => formatWhen(iso, lang, new Date(now));
   return (
     <article className="option num">
-      <h3>
+      <H>
         {p.trainNo} {p.trainName}
-      </h3>
+      </H>
       <p>
         <strong>{t('tl_leaves', { stn: `${p.fromName} (${p.fromStn})`, when: when(p.dep) })}</strong>
       </p>

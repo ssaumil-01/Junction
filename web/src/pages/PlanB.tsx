@@ -40,7 +40,7 @@ export function PlanB() {
         <>
           {trains.length ? <p>{t('planb_help')}</p> : <p>{t('planb_none')}</p>}
           {trains.map((p) => (
-            <PlanBCard key={`${p.trainNo}${p.dep}`} train={p} finalStn={finalStn} now={now} />
+            <PlanBCard key={`${p.trainNo}${p.dep}`} train={p} finalStn={finalStn} now={now} heading="h2" />
           ))}
         </>
       )}

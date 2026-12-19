@@ -268,7 +268,7 @@ describe('home', () => {
 
   it('switches to Hindi and sets the page language', () => {
     renderApp('/');
-    fireEvent.click(screen.getByRole('button', { name: 'हिन्दी' }));
+    fireEvent.click(screen.getByRole('button', { name: 'हिं, हिन्दी' }));
     expect(document.documentElement.lang).toBe('hi');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/ट्रेन/);
     expect(screen.getByLabelText('पहली ट्रेन का नंबर')).toBeTruthy();

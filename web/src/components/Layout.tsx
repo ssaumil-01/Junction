@@ -31,7 +31,7 @@ export function Layout({ children }: { children: ReactNode }) {
         )}
         <div className="lang" role="group" aria-label={t('lang_label')}>
           {LANGS.map((l) => (
-            <button key={l.code} type="button" lang={l.code} aria-label={l.name} aria-pressed={lang === l.code} onClick={() => setLang(l.code)}>
+            <button key={l.code} type="button" lang={l.code} aria-label={`${l.label}, ${l.name}`} aria-pressed={lang === l.code} onClick={() => setLang(l.code)}>
               {l.label}
             </button>
           ))}

@@ -57,11 +57,16 @@ a {
   border-radius: 4px;
 }
 
+/* Very large text wraps instead of widening the page. */
+:where(.page, .page *) {
+  min-width: 0;
+}
 .page {
   max-width: var(--page-max);
   margin: 0 auto;
   padding: var(--s4) var(--s4) var(--s7);
   display: grid;
+  overflow-wrap: break-word;
   gap: var(--s5);
 }
 
@@ -73,11 +78,15 @@ a {
 /* Header: name left, language switch right, always visible. */
 .topbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--s3);
 }
 .brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   font-size: var(--text-lg);
   font-weight: 700;
   color: var(--ink);
@@ -190,11 +199,11 @@ a {
 
 /* Status card: icon + headline + one plain sentence. Colour is a second signal only. */
 .status {
-  display: grid;
-  grid-template-columns: auto 1fr;
+  display: flex;
+  flex-wrap: wrap; /* at very large text the headline moves under the icon */
   gap: var(--s1) var(--s4);
   align-items: start;
-  padding: var(--s5);
+  padding: min(var(--s5), 7vw);
   border-radius: var(--radius-lg);
   border-left: 6px solid currentColor;
 }
@@ -204,9 +213,10 @@ a {
 }
 /* The sentence takes the full width under icon + headline, so it stays short on a 360 px phone. */
 .status p {
-  grid-column: 1 / -1;
+  flex: 1 1 100%;
 }
 .status h1 {
+  flex: 1 1 9rem;
   font-size: var(--text-xl);
 }
 .status p {
@@ -622,8 +632,8 @@ legend {
   gap: var(--s3);
 }
 .trip-link {
-  display: grid;
-  grid-template-columns: auto 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--s3);
   align-items: start;
   min-height: var(--tap);
@@ -642,6 +652,7 @@ legend {
   line-height: 1.2;
 }
 .trip-text {
+  flex: 1 1 9rem;
   display: grid;
   color: var(--ink);
 }
@@ -766,6 +777,7 @@ legend {
   border: 2px solid var(--line);
   border-radius: var(--radius-lg);
 }
+.option.num h2,
 .option h3 {
   font-size: var(--text-md);
 }
