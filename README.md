@@ -29,34 +29,26 @@ Winter fog makes trains in North India run hours late. Many people get home on t
 ## How it works
 
 ```mermaid
-flowchart LR
-  phone["Phone<br/>web app"]
-  amplify["Amplify Hosting"]
-  api["API Gateway<br/>HTTP API"]
-  apifn["Lambda<br/>API"]
+flowchart TB
+  phone(["Phone: web app on Amplify Hosting"])
   sched["EventBridge Scheduler<br/>every 5 min"]
-  watcher["Lambda<br/>watcher"]
-  db[("DynamoDB")]
-  ssm["SSM Parameter Store"]
-  rail["RailRadar API<br/>train data"]
-  push["Web Push"]
-  ses["SES email"]
-  cw["CloudWatch<br/>dashboard and alarm"]
+  api["API Gateway"]
+  apifn["Lambda: API"]
+  watcher["Lambda: watcher"]
+  db[("DynamoDB<br/>trips and readings")]
+  rail["RailRadar<br/>train data"]
+  alerts["Web Push and SES<br/>alerts"]
 
-  amplify -->|app files| phone
-  phone -->|create and view trips| api --> apifn
-  apifn <--> db
-  apifn --> rail
+  phone -->|set up and view trips| api --> apifn
   sched --> watcher
-  watcher <--> db
+  apifn --> db
+  apifn --> rail
   watcher --> rail
-  watcher --> push --> phone
-  watcher --> ses
-  ssm -.->|secrets| apifn
-  ssm -.->|secrets| watcher
-  watcher -.->|logs and metrics| cw
-  apifn -.->|logs and metrics| cw
+  watcher --> db
+  watcher -->|when the answer changes| alerts
 ```
+
+Both functions read their secrets from SSM Parameter Store and send logs and metrics to CloudWatch.
 
 1. Every 5 minutes the watcher picks the trains that are due a check. Ten people on one train cost one lookup, not ten.
 2. For each trip it works out the spare time: **train 2's expected departure − train 1's expected arrival − time needed to change**.
