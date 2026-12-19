@@ -7,7 +7,7 @@ import { buildTrip, tripView, type TripChoices } from '../core/trip';
 import { derivedId, hashToken, IDEMPOTENCY_KEY, newOwnerToken, newTripId, TRIP_ID, tokenMatches } from '../lib/tokens';
 import { UpstreamError, type TrainSchedule } from '../providers/types';
 import { minutesBetween } from '../core/runDate';
-import { refreshTrip } from './watcher';
+import { changeTrip, refreshTrip } from './watcher';
 import { sendToTrip, watchNotice } from '../lib/notify';
 import { findPlanB } from '../lib/planB';
 
@@ -77,6 +77,13 @@ function choice<T>(b: Record<string, unknown>, key: string, allowed: readonly T[
   return v as T;
 }
 
+const readChoices = (b: Record<string, unknown>): TripChoices => ({
+  extraBufferMin: choice(b, 'extraBufferMin', [0, 15, 30] as const, 0),
+  linkedPnr: choice(b, 'linkedPnr', ['YES', 'NO', 'UNSURE'] as const, 'UNSURE'),
+  ticketStatus2: choice(b, 'ticketStatus2', ['CONFIRMED', 'RAC_WL', 'UNSURE'] as const, 'CONFIRMED'),
+  lang: choice(b, 'lang', ['en', 'hi'] as const, 'en'),
+});
+
 const appUrl = () => process.env.PUBLIC_APP_URL ?? 'http://localhost:5173';
 
 /** POST /trips (BACKEND_SCHEMA §3.6). The server re-runs the preview; client times are never trusted. */
@@ -84,12 +91,7 @@ async function createTrip(event: APIGatewayProxyEventV2, d: Deps): Promise<Resul
   const b = readBody(event);
   const req = previewRequest(b);
   const optionId = typeof b.optionId === 'string' ? b.optionId : '';
-  const choices: TripChoices = {
-    extraBufferMin: choice(b, 'extraBufferMin', [0, 15, 30] as const, 0),
-    linkedPnr: choice(b, 'linkedPnr', ['YES', 'NO', 'UNSURE'] as const, 'UNSURE'),
-    ticketStatus2: choice(b, 'ticketStatus2', ['CONFIRMED', 'RAC_WL', 'UNSURE'] as const, 'CONFIRMED'),
-    lang: choice(b, 'lang', ['en', 'hi'] as const, 'en'),
-  };
+  const choices = readChoices(b);
   const idemKey = event.headers?.['idempotency-key'];
   if (idemKey !== undefined && !IDEMPOTENCY_KEY.test(idemKey)) throw new ApiError('VALIDATION', undefined, undefined, { field: 'Idempotency-Key' });
   await limitIp(event, d, 'trips');
@@ -151,6 +153,18 @@ async function planB(id: string, event: APIGatewayProxyEventV2, d: Deps) {
   const { trip } = await loadTrip(id, event, d);
   await limitIp(event, d, 'trains');
   return { alternatives: await findPlanB(d, trip).catch((e) => upstream(e, new ApiError('UPSTREAM_UNAVAILABLE'))), catchUp: [] };
+}
+
+/** PATCH /trips/{id} (BACKEND_SCHEMA §3.8), owner only: any of the answers given when the trip was made. */
+async function patchTrip(id: string, event: APIGatewayProxyEventV2, d: Deps) {
+  const b = readBody(event);
+  const { isOwner } = await loadTrip(id, event, d);
+  if (!isOwner) throw new ApiError('UNAUTHORIZED');
+  const all = readChoices(b);
+  const changes = Object.fromEntries(Object.entries(all).filter(([k]) => b[k] !== undefined));
+  if (!Object.keys(changes).length) throw new ApiError('VALIDATION');
+  if (!(await changeTrip(d, id, changes))) throw new ApiError('INTERNAL');
+  return getTripView(id, event, d);
 }
 
 async function deleteTrip(id: string, event: APIGatewayProxyEventV2, d: Deps): Promise<Result> {
@@ -248,6 +262,7 @@ export async function route(event: APIGatewayProxyEventV2, d: Deps): Promise<Res
     if (method === 'POST' && path === '/trips') return await createTrip(event, d);
     const trip = /^\/trips\/([^/]+)$/.exec(path);
     if (trip && method === 'GET') return json(200, await getTripView(trip[1]!, event, d));
+    if (trip && method === 'PATCH') return json(200, await patchTrip(trip[1]!, event, d));
     if (trip && method === 'DELETE') return await deleteTrip(trip[1]!, event, d);
     const sub = /^\/trips\/([^/]+)\/push$/.exec(path);
     if (sub && (method === 'POST' || method === 'DELETE')) return await push(sub[1]!, event, d, method === 'POST');

@@ -4,6 +4,8 @@ import { addMinutes, minutesBetween } from './runDate';
 
 export interface RiskInput {
   now: IsoUtc;
+  /** Where the traveller gets on train 1. */
+  boardStn: string;
   arriveStn: string;
   departStn: string;
   /** Where the traveller leaves train 2. */
@@ -27,9 +29,9 @@ export interface RiskInput {
 }
 
 const started = (l?: LiveStatus) => l?.state === 'RUNNING' || l?.state === 'ARRIVED' || l?.state === 'DIVERTED';
-/** Diverted past one of these stations, or diverted without saying which stations it skips. */
-const skips = (l: LiveStatus | undefined, ...stns: string[]) =>
-  !!l && (l.divertedSkips ? stns.some((s) => l.divertedSkips!.includes(s)) : l.state === 'DIVERTED');
+/** Which of these stations a diverted or cut-short train misses: all of them when it doesn't say. */
+const skips = (l: LiveStatus | undefined, ...stns: string[]): string[] =>
+  l?.divertedSkips ? stns.filter((s) => l.divertedSkips!.includes(s)) : l?.state === 'DIVERTED' ? stns : [];
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
 /** Delay growth per hour from observations in the last 120 min (needs >= 2), else 0. */
@@ -90,13 +92,15 @@ export function evaluateRisk(i: RiskInput): RiskResult {
   let detection: string | undefined;
 
   const departed = leg2Departed(i, etd2);
+  const skips1 = skips(l1, i.boardStn, i.arriveStn);
+  const skips2 = skips(l2, i.departStn, ...(departed ? [] : [i.toStn]));
   if (l1?.state === 'CANCELLED' || l2?.state === 'CANCELLED') {
     state = 'CANCELLED';
     reason = l1?.state === 'CANCELLED' ? 'CANCELLED_1' : 'CANCELLED_2';
-  } else if (skips(l1, i.arriveStn)) {
+  } else if (skips1.length) {
     state = 'DIVERTED';
     reason = 'DIVERTED_1';
-  } else if (skips(l2, i.departStn) || (!departed && skips(l2, i.toStn))) {
+  } else if (skips2.length) {
     state = 'DIVERTED';
     reason = 'DIVERTED_2';
   } else if (departed) {
@@ -125,6 +129,7 @@ export function evaluateRisk(i: RiskInput): RiskResult {
     requiredTransferMin: T,
     reason,
     dataAsOf: observed[0] ?? i.now,
+    ...(state === 'DIVERTED' ? { skips: skips1.length ? skips1 : skips2 } : {}),
     ...(detection ? { detection } : {}),
   };
 }

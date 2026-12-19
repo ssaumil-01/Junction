@@ -1,7 +1,7 @@
 // Trip item from a checked connection option (BACKEND_SCHEMA §1.2) and the public TripView (§3.7).
 import type { TripItem, WatchSeed } from '../lib/db';
 import type { IsoUtc, LocalDate, TrainSchedule } from '../providers/types';
-import { decideBy } from './decideBy';
+import { decideBy, strictRefund } from './decideBy';
 import type { ConnectionOption, PreviewRequest } from './preview';
 import { evaluateRisk } from './risk';
 import { addMinutes, findStop, stopTimes } from './runDate';
@@ -32,14 +32,14 @@ export function buildTrip(a: {
   const schedArrFinal = stopTimes(findStop(t2, req.leg2.alightStn)!, o.leg2RunDate).arr!;
   const requiredTransferMin = o.baseTransferMin + c.extraBufferMin;
   const risk = evaluateRisk({
-    now: nowIso, arriveStn: o.arriveStn, departStn: o.departStn, toStn: req.leg2.alightStn, a1s: o.schedArrChange, d2s: o.schedDepChange,
+    now: nowIso, boardStn: req.leg1.boardStn, arriveStn: o.arriveStn, departStn: o.departStn, toStn: req.leg2.alightStn, a1s: o.schedArrChange, d2s: o.schedDepChange,
     requiredTransferMin, leg1Stops: t1.stops.map((s) => s.code), leg2Stops: t2.stops.map((s) => s.code),
   });
   const trip: TripItem = {
     tripId: a.tripId, ownerTokenHash: a.ownerTokenHash, version: 1, lang: c.lang, mode: 'LIVE', replay: null, createdAt: nowIso,
     legs: [
       { trainNo: t1.trainNo, trainName: t1.trainName, runDate: o.leg1RunDate, boardStn: req.leg1.boardStn, toStn: o.arriveStn, schedDepBoard, schedArrChange: o.schedArrChange, stops: t1.stops.map((s) => s.code) },
-      { trainNo: t2.trainNo, trainName: t2.trainName, runDate: o.leg2RunDate, fromStn: o.departStn, toStn: req.leg2.alightStn, schedDepChange: o.schedDepChange, schedArrFinal, stops: t2.stops.map((s) => s.code) },
+      { trainNo: t2.trainNo, trainName: t2.trainName, runDate: o.leg2RunDate, fromStn: o.departStn, toStn: req.leg2.alightStn, schedDepChange: o.schedDepChange, schedArrFinal, stops: t2.stops.map((s) => s.code), strictRefund: strictRefund(t2.trainName, t2.stops.at(-1)!.day) },
     ],
     change: { arriveStn: o.arriveStn, departStn: o.departStn, sameStation: o.sameStation, cityGroup: o.cityGroup, baseTransferMin: o.baseTransferMin, mode: o.mode, estimate: o.estimate },
     names: Object.fromEntries([...t1.stops, ...t2.stops]
@@ -69,7 +69,7 @@ export function decideFor(trip: TripItem, now: IsoUtc) {
   const s = trip.status!;
   return decideBy({
     now, d2s: l2.schedDepChange as IsoUtc, ticketStatus2: trip.ticketStatus2, linkedPnr: trip.linkedPnr, delay2Min: s.delay2Min, state: s.state,
-    train2Cancelled: s.reason === 'CANCELLED_2', train2Diverted: s.reason === 'DIVERTED_2',
+    train2Cancelled: s.reason === 'CANCELLED_2', train2Diverted: s.reason === 'DIVERTED_2', strictRefund: l2.strictRefund === true,
   });
 }
 
@@ -89,7 +89,7 @@ export function tripView(trip: TripItem, opts: { isOwner: boolean; now: Date; al
     change: { arriveStn: ch.arriveStn, departStn: ch.departStn, sameStation: ch.sameStation, requiredTransferMin: s.requiredTransferMin, mode: ch.mode, estimated: true, estimate: ch.estimate },
     status: {
       state: s.state, stale: s.stale, slackMin: s.slackMin, slackLowMin: s.slackLowMin, slackHighMin: s.slackHighMin,
-      reason: s.reason, computedAt: s.computedAt, dataAsOf: s.dataAsOf, source: trip.mode === 'REPLAY' ? 'Replay' : 'RailRadar',
+      reason: s.reason, skips: s.skips, computedAt: s.computedAt, dataAsOf: s.dataAsOf, source: trip.mode === 'REPLAY' ? 'Replay' : 'RailRadar',
     },
     decideBy: { show: d.show, deadline: d.deadline, deductionPct: d.deductionPct, ruleId: d.ruleId, lines: d.lines, disclaimer: d.disclaimer },
     names: trip.names ?? {},

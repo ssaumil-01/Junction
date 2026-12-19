@@ -4,13 +4,13 @@ import { nextPoll, staleLimitMin } from '../core/polling';
 import { reminderDue } from '../core/decideBy';
 import { evaluateRisk, leg1Arrived, trendPerHour } from '../core/risk';
 import { addMinutes, minutesBetween } from '../core/runDate';
-import { decideFor } from '../core/trip';
+import { decideFor, type TripChoices } from '../core/trip';
 import { liveDeps } from '../lib/context';
 import type { Clock } from '../lib/clock';
 import { findPlanB } from '../lib/planB';
 import { trainPk, type Db, type TripItem, type WatchItem, type WatchLast } from '../lib/db';
 import { emailTrip, MAX_ALERTS_PER_TRIP, noticeFor, reminderNotice, sendToTrip, type EmailSender, type PushSender } from '../lib/notify';
-import { UpstreamError, type IsoUtc, type LiveStatus, type RiskState, type TrainDataProvider } from '../providers/types';
+import { UpstreamError, type IsoUtc, type LiveStatus, type RiskResult, type RiskState, type TrainDataProvider } from '../providers/types';
 
 export interface WatcherDeps {
   clock: Clock;
@@ -67,31 +67,60 @@ function plan(roles: Role[], last: WatchLast | undefined, now: IsoUtc, quotaUsed
 
 const toLive = (l: WatchLast | undefined): LiveStatus | undefined => (l?.state && l.observedAt ? (l as LiveStatus) : undefined);
 
+type Reading = { live?: LiveStatus; intervalMin: number; trend: number };
+
+/** The trip's risk from the last stored reading of each train, or from `fresh` for the train that was just checked. */
+async function assess(d: { clock: Clock; db: Pick<Db, 'getWatch' | 'recentObs'> }, trip: TripItem, now: IsoUtc, fresh?: { leg: 0 | 1 } & Reading): Promise<RiskResult> {
+  const read = async (leg: 0 | 1): Promise<Reading> => {
+    if (fresh?.leg === leg) return fresh;
+    const l = trip.legs[leg];
+    const w = await d.db.getWatch(trainPk(l.trainNo, l.runDate, trip.replay?.set));
+    const live = toLive(w?.last);
+    // Train 1's trend counts whichever train was just checked, or the spare time would jump between checks.
+    const trend = leg === 0 && w ? trendPerHour(await d.db.recentObs(w.PK, d.clock.now()), now) : 0;
+    return { ...(live ? { live } : {}), intervalMin: w?.last?.intervalMin ?? 0, trend };
+  };
+  const [r1, r2] = await Promise.all([read(0), read(1)]);
+  const [l1, l2] = trip.legs;
+  const ch = trip.change as { arriveStn: string; departStn: string };
+  return evaluateRisk({
+    now, boardStn: String(l1.boardStn), arriveStn: ch.arriveStn, departStn: ch.departStn, toStn: String(l2.toStn),
+    a1s: l1.schedArrChange as IsoUtc, d2s: l2.schedDepChange as IsoUtc,
+    requiredTransferMin: trip.status!.requiredTransferMin,
+    // Stop codes in route order, stored at create time (for passed/arrived detection).
+    leg1Stops: (l1.stops as string[] | undefined) ?? [], leg2Stops: (l2.stops as string[] | undefined) ?? [],
+    ...(r1.live ? { live1: r1.live } : {}), ...(r2.live ? { live2: r2.live } : {}),
+    trend1PerHour: r1.trend,
+    // Each leg is polled at its own pace; only call data stale if it is older than the slower plan allows.
+    staleAfterMin: staleLimitMin(Math.max(r1.intervalMin, r2.intervalMin)),
+  });
+}
+
+/** The owner changed their answers: save them and recompute from the last readings. No upstream call, no alert (they are looking at it). */
+export async function changeTrip(d: RefreshDeps, id: string, changes: Partial<TripChoices>): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const trip = await d.db.getTrip(id, d.clock.now());
+    if (!trip?.status) return false;
+    const fields: Partial<TripItem> = { ...changes };
+    if (changes.extraBufferMin !== undefined && !FINAL.includes(trip.status.state)) {
+      const requiredTransferMin = Number(trip.change.baseTransferMin) + changes.extraBufferMin;
+      const risk = await assess(d, { ...trip, status: { ...trip.status, requiredTransferMin } }, d.clock.now().toISOString());
+      // computedAt stays: the trains were not asked again.
+      Object.assign(fields, { status: { ...risk, computedAt: trip.status.computedAt }, candidateState: risk.state, candidateCount: 0 });
+    }
+    if (await d.db.updateTrip(id, trip.version, fields)) return true;
+  }
+  return false;
+}
+
 async function evaluate(d: RefreshDeps, r: Role, mine: LiveStatus, myInterval: number, myTrend: number, now: IsoUtc): Promise<RiskState | null> {
   const { leg } = r;
   let trip: TripItem | undefined = r.trip;
   // Both trains of a trip are often polled in the same second. The loser of that race must try again:
   // dropping its result could lose the last one, e.g. "train 2 has left".
   for (let attempt = 0; attempt < 3 && trip?.status; attempt++) {
-    const other = trip.legs[leg === 0 ? 1 : 0];
-    const otherWatch = await d.db.getWatch(trainPk(other.trainNo, other.runDate, trip.replay?.set));
-    const otherLive = toLive(otherWatch?.last);
-    // Train 1's trend counts whichever train was just checked, or the spare time would jump between checks.
-    const trend1PerHour = leg === 0 ? myTrend : otherWatch ? trendPerHour(await d.db.recentObs(otherWatch.PK, d.clock.now()), now) : 0;
-    const ch = trip.change as { arriveStn: string; departStn: string };
     const s = trip.status;
-    const [live1, live2] = leg === 0 ? [mine, otherLive] : [otherLive, mine];
-    const risk = evaluateRisk({
-      now, arriveStn: ch.arriveStn, departStn: ch.departStn, toStn: String(trip.legs[1].toStn),
-      a1s: trip.legs[0].schedArrChange as IsoUtc, d2s: trip.legs[1].schedDepChange as IsoUtc,
-      requiredTransferMin: s.requiredTransferMin,
-      // Stop codes in route order, stored at create time (for passed/arrived detection).
-      leg1Stops: (trip.legs[0].stops as string[] | undefined) ?? [], leg2Stops: (trip.legs[1].stops as string[] | undefined) ?? [],
-      ...(live1 ? { live1 } : {}), ...(live2 ? { live2 } : {}),
-      trend1PerHour,
-      // Each leg is polled at its own pace; only call data stale if it is older than the slower plan allows.
-      staleAfterMin: staleLimitMin(Math.max(myInterval, otherWatch?.last?.intervalMin ?? 0)),
-    });
+    const risk = await assess(d, trip, now, { leg, live: mine, intervalMin: myInterval, trend: myTrend });
     const h = applyHysteresis({ state: s.state, candidateState: trip.candidateState ?? null, candidateCount: trip.candidateCount ?? 0 }, risk);
     const status = { ...risk, state: h.state, computedAt: now };
     if (await d.db.updateTrip(trip.tripId, trip.version, { status, candidateState: h.candidateState ?? h.state, candidateCount: h.candidateCount })) {

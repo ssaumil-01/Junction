@@ -53,6 +53,16 @@ describe('mapLive', () => {
     body.data.exceptions = [{ type: 'DIVERTED' }];
     expect(mapLive(body, NOW).state).toBe('DIVERTED');
   });
+  it('a train cut short, or starting late on its route, keeps running and skips only the cut stations', () => {
+    const body = fx('live-12951'); // exception shape as seen live for 68053 and 68054 on 19 Dec 2026
+    const cut = (changeType: string, code: string) => [{ type: 'PARTIALLY_CANCELLED', message: '[Train is Partially Cancelled]', partiallyCancelled: { changeType, originalStation: { code: 'X' }, newStation: { code } } }];
+    body.data.exceptions = cut('DESTINATION', 'KOTA');
+    expect(mapLive(body, NOW)).toMatchObject({ state: 'NOT_STARTED', divertedSkips: ['NDLS'] });
+    body.data.exceptions = cut('SOURCE', 'ST');
+    expect(mapLive(body, NOW)).toMatchObject({ state: 'NOT_STARTED', divertedSkips: ['MMCT', 'BVI'] });
+    body.data.exceptions = cut('SOURCE', 'NOWHERE'); // can't tell which stations are cut: the careful answer
+    expect(mapLive(body, NOW).state).toBe('CANCELLED');
+  });
   it('a cancelled run is stamped now: its last update can be days old', () => {
     const body = fx('live-12951');
     Object.assign(body.data, { status: 'cancelled', lastUpdatedAt: '2026-12-01T00:00:00Z' });

@@ -104,6 +104,8 @@ export interface RiskResult {
   requiredTransferMin: number;
   reason: RiskReason;
   dataAsOf: IsoUtc;
+  /** With state DIVERTED: the traveller's stations the train may not call at. */
+  skips?: string[];
   /** Which departed/arrived rule fired (TRD §7.3), for logs and status.reason detail. */
   detection?: string;
 }

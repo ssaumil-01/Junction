@@ -13,6 +13,8 @@ export interface DecideInput {
   state: RiskState;
   train2Cancelled?: boolean;
   train2Diverted?: boolean;
+  /** Train 2 is a Vande Bharat Sleeper or Amrit Bharat (see strictRefund). */
+  strictRefund?: boolean;
 }
 export interface DecideLine {
   ruleId: string;
@@ -32,6 +34,8 @@ export interface DecideResult {
   disclaimer: string;
 }
 
+type Slab = { ruleId: string; hoursBeforeDeparture: number; deductionPct: number | null; status: string; sourceUrl: string };
+
 const SHOW_STATES: RiskState[] = ['AT_RISK', 'LIKELY_MISS', 'CANCELLED', 'DIVERTED'];
 const REMIND_STATES: RiskState[] = ['AT_RISK', 'LIKELY_MISS', 'MISSED', 'CANCELLED', 'DIVERTED'];
 
@@ -39,9 +43,12 @@ function line(r: { ruleId: string; sourceUrl: string; status?: string; text?: st
   return { ruleId: r.ruleId, text, ...(r.textHi ? { textHi: r.textHi } : {}), sourceUrl: r.sourceUrl, checkedOn: rules.checkedOn, status: r.status ?? 'VERIFY' };
 }
 
-// shortcut: Vande Bharat Sleeper and Amrit Bharat II cost 50% (not 25%) from 72 h to 24 h before; add their slabs if such a train is watched that early
+/** The gazette of 16 Jan 2026 sets stricter refunds for Vande Bharat Sleeper and Amrit Bharat II. Only a sleeper Vande Bharat runs overnight. */
+// shortcut: Amrit Bharat trains older than 2026 have the ordinary rules but can't be told apart, so they get the stricter ones with a note; add a train list if one is published
+export const strictRefund = (trainName: string, lastDay: number) => /amrit bharat/i.test(trainName) || (/vande bharat/i.test(trainName) && lastDay > 1);
+
 export function decideBy(i: DecideInput): DecideResult {
-  const slabs = rules.cancellationSlabs; // ordered: 72h, 24h, 8h, 0h
+  const slabs: Slab[] = i.strictRefund ? rules.strictSlabs : rules.cancellationSlabs; // longest notice first, then 0h
   const ctx = (id: string) => rules.contextRules.find((r) => r.ruleId === id)!;
   const lines: DecideLine[] = [];
   let deadline: IsoUtc | null = null;
@@ -71,6 +78,7 @@ export function decideBy(i: DecideInput): DecideResult {
       lines.push(line(s, 'The cancellation refund window has probably closed. Check IRCTC.'));
     }
     if (i.ticketStatus2 === 'UNSURE') lines.push(line(ctx('UNSURE_STATUS')));
+    if (i.strictRefund) lines.push(line(ctx('STRICT_TRAIN')));
     if (deadline) lines.push(line(ctx('CHART')));
   }
 

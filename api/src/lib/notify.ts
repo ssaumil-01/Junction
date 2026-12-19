@@ -52,7 +52,7 @@ const decideLine = (trip: TripItem) => {
 export function reminderNotice(trip: TripItem): Notice {
   const s = trip.status!;
   const left = minutesBetween(s.computedAt, decideFor(trip, s.computedAt).deadline!);
-  const why = s.state === 'LIKELY_MISS' ? "You'll probably miss it." : s.state === 'DIVERTED' || s.state === 'CANCELLED' ? `${trip.legs[s.reason.endsWith('_2') ? 1 : 0].trainNo} is ${s.state.toLowerCase()}.` : 'Your connection is at risk.';
+  const why = s.state === 'LIKELY_MISS' ? "You'll probably miss it." : s.state === 'DIVERTED' || s.state === 'CANCELLED' ? `${trip.legs[s.reason.endsWith('_2') ? 1 : 0].trainNo} ${s.state === 'DIVERTED' ? 'has changed its route' : 'is cancelled'}.` : 'Your connection is at risk.';
   return notice(trip, `⏰ ${dur(left)} left to decide`, `Cancel ${trip.legs[1].trainNo} before ${decideText(trip)} ${why}`);
 }
 
@@ -88,11 +88,11 @@ export function noticeFor(trip: TripItem, state: RiskState, prev: RiskState | un
       const no = s.reason === 'CANCELLED_2' ? l2.trainNo : l1.trainNo;
       return notice(trip, `🚫 ${no} cancelled`, `Confirm on NTES or call 139. ${option ?? 'Then look for a later train.'}${decideLine(trip)}`);
     }
-    case 'DIVERTED':
-      if (s.reason === 'DIVERTED_2') {
-        return notice(trip, `↪️ ${l2.trainNo} is diverted`, `It may not stop at ${stnName(trip, l2.fromStn)} or ${stnName(trip, l2.toStn)}. Confirm on NTES or call 139.${option ? ` ${option}` : ''}${decideLine(trip)}`);
-      }
-      return notice(trip, `↪️ ${l1.trainNo} is diverted`, `It may not stop at ${stn}. Confirm on NTES or call 139.${decideLine(trip)}`);
+    case 'DIVERTED': {
+      const l = s.reason === 'DIVERTED_2' ? l2 : l1;
+      const stops = (s.skips ?? [l.toStn]).map((c) => stnName(trip, c)).join(' or ');
+      return notice(trip, `↪️ ${l.trainNo} has changed its route`, `It may not stop at ${stops}. Confirm on NTES or call 139.${option ? ` ${option}` : ''}${decideLine(trip)}`);
+    }
     case 'MISSED':
       return notice(trip, `⛔ ${l2.trainNo} has left`, option ?? `Ask at the enquiry counter or check NTES for later trains to ${stnName(trip, l2.toStn)}.`);
     default:

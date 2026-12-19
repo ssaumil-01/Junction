@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideBy, reminderDue, type DecideInput } from '../src/core/decideBy';
+import { decideBy, reminderDue, strictRefund, type DecideInput } from '../src/core/decideBy';
 import { addMinutes, formatIst } from '../src/core/runDate';
 
 const d2s = '2026-12-20T03:45:00Z'; // 9:15 am IST, 20 Dec
@@ -40,6 +40,24 @@ describe('decideBy slabs', () => {
 
   it('exactly at the 8h boundary the window is closed', () => {
     expect(decideBy({ ...base, now: hoursBefore(8) })).toMatchObject({ ruleId: 'CANCEL_LT_8H', deadline: null, deductionPct: 100 });
+  });
+});
+
+describe('trains with stricter refund rules', () => {
+  it.each([
+    [100, 'CANCEL_STRICT_GT_72H', 72, 25],
+    [50, 'CANCEL_STRICT_72_8H', 8, 50],
+    [10, 'CANCEL_STRICT_72_8H', 8, 50],
+  ] as const)('%i h before -> %s, deadline %i h before, %i%%', (h, ruleId, dh, pct) => {
+    const r = decideBy({ ...base, now: hoursBefore(h), strictRefund: true });
+    expect(r).toMatchObject({ ruleId, deadline: hoursBefore(dh), deductionPct: pct });
+    expect(ids(r)).toContain('STRICT_TRAIN');
+  });
+  it('is known by name; a Vande Bharat only when it runs overnight (sleeper)', () => {
+    expect(strictRefund('SMVT Bengaluru - Alipur Duar Amrit Bharat Express', 3)).toBe(true);
+    expect(strictRefund('Howrah - Kamakhya Vande Bharat Express', 2)).toBe(true);
+    expect(strictRefund('New Delhi - Varanasi Vande Bharat Express', 1)).toBe(false);
+    expect(strictRefund('Howrah Rajdhani Express', 2)).toBe(false);
   });
 });
 

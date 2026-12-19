@@ -7,7 +7,7 @@ import type { PushSub, TripItem } from '../src/lib/db';
 // Synthetic trains (99xxx). Times are UTC; copy shows IST.
 const trip = (over: Partial<NonNullable<TripItem['status']>> = {}): TripItem =>
   ({
-    tripId: 'T'.repeat(21), legs: [{ trainNo: '99901', trainName: 'A', runDate: '2026-12-18' }, { trainNo: '99902', trainName: 'B', runDate: '2026-12-19', toStn: 'BPL', schedDepChange: '2026-12-19T02:10:00Z' }],
+    tripId: 'T'.repeat(21), legs: [{ trainNo: '99901', trainName: 'A', runDate: '2026-12-18', boardStn: 'LKO', toStn: 'NDLS' }, { trainNo: '99902', trainName: 'B', runDate: '2026-12-19', fromStn: 'NDLS', toStn: 'BPL', schedDepChange: '2026-12-19T02:10:00Z' }],
     change: { arriveStn: 'NDLS', departStn: 'NDLS' }, names: { NDLS: 'New Delhi', BPL: 'Bhopal' },
     status: { state: 'ON_TRACK', stale: false, slackMin: 40, slackLowMin: 30, slackHighMin: 50, eta1: '2026-12-19T01:30:00Z', etd2: '2026-12-19T02:10:00Z', delay1Min: 45, delay2Min: 0, requiredTransferMin: 25, reason: 'LEG1_DELAY', dataAsOf: '2026-12-19T00:00:00Z', computedAt: '2026-12-19T00:00:00Z', ...over },
   }) as unknown as TripItem;

@@ -55,13 +55,19 @@ export function mapSchedule(body: any): TrainSchedule {
   return { trainNo: String(d.train.number), trainName: d.train.name, runDays: weekdays(d.train.runDays), stops };
 }
 
-const skipped = (e: any): string[] => e?.diverted?.cancelledStationCodes ?? e?.cancelledStationCodes ?? [];
+/** Stations a run no longer calls at. Diversions list them; a PARTIALLY_CANCELLED run gives its new first or last station. */
+function skipped(e: any, halts: string[]): string[] {
+  const cut = e?.partiallyCancelled;
+  if (!cut) return e?.diverted?.cancelledStationCodes ?? e?.cancelledStationCodes ?? [];
+  const at = halts.indexOf(cut.newStation?.code);
+  if (at < 0) return [];
+  return cut.changeType === 'DESTINATION' ? halts.slice(at + 1) : cut.changeType === 'SOURCE' ? halts.slice(0, at) : [];
+}
 
-function liveState(status: string, exceptions: any[]): LiveState {
-  // Seen live on 19 Dec 2026: {type:'CANCELLED'} and {type:'DIVERTED', diverted:{cancelledStationCodes}}.
+function liveState(status: string, exceptions: any[], halts: string[]): LiveState {
+  // All three exception types were seen on real trains on 19 Dec 2026.
   // When the skipped stations are known the train is otherwise a normal one: they travel in divertedSkips.
-  // shortcut: a partly cancelled or short-terminated run has not been seen yet; without station codes it counts as fully cancelled
-  const ex = exceptions.filter((e) => !skipped(e).length).map((e) => String(e?.type ?? '').toLowerCase());
+  const ex = exceptions.filter((e) => !skipped(e, halts).length).map((e) => String(e?.type ?? '').toLowerCase());
   if (ex.some((t) => t.includes('cancel'))) return 'CANCELLED';
   if (ex.some((t) => t.includes('divert'))) return 'DIVERTED';
   const s = status.toLowerCase();
@@ -76,8 +82,9 @@ function liveState(status: string, exceptions: any[]): LiveState {
 /** `now` stamps not-started and cancelled trains: their lastUpdatedAt can be hours old though the data is current. */
 export function mapLive(body: any, now: IsoUtc): LiveStatus {
   const d = body.data;
-  const state = liveState(String(d.status ?? ''), d.exceptions ?? []);
   const halts = (d.route as any[]).filter((r) => r.isHalt);
+  const codes = halts.map((r) => String(r.stationCode));
+  const state = liveState(String(d.status ?? ''), d.exceptions ?? [], codes);
   const stationEtas: Record<string, IsoUtc> = {};
   const departedStations: Record<string, IsoUtc> = {};
   let lastStn: string | undefined;
@@ -99,7 +106,7 @@ export function mapLive(body: any, now: IsoUtc): LiveStatus {
     departedStations: state === 'NOT_STARTED' ? {} : departedStations,
   };
   if (state !== 'NOT_STARTED' && lastStn) out.lastStn = lastStn;
-  const skips = (d.exceptions ?? []).flatMap(skipped);
+  const skips = (d.exceptions ?? []).flatMap((e: any) => skipped(e, codes));
   if (skips.length) out.divertedSkips = skips;
   return out;
 }

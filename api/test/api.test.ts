@@ -391,6 +391,23 @@ describe('trips', () => {
     expect(body(await route(ev('POST', `/trips/${tripId}/refresh`), d)).error.code).toBe('UPSTREAM_UNAVAILABLE');
   });
 
+  it('PATCH changes the answers for the owner only and recomputes without asking upstream', async () => {
+    const { d } = setup();
+    const created = body(await route(ev('POST', '/trips', create), d));
+    const getLive = vi.spyOn(d.provider, 'getLive');
+    const path = `/trips/${created.tripId}`;
+    const before = created.trip.status.slackMin;
+    expect((await route(ev('PATCH', path, { extraBufferMin: 30 }), d)).statusCode).toBe(401);
+    const owner = { 'x-owner-token': created.ownerToken };
+    const res = await route(ev('PATCH', path, { extraBufferMin: 30, linkedPnr: 'YES', lang: 'hi' }, owner), d);
+    expect(res.statusCode).toBe(200);
+    expect(body(res)).toMatchObject({ lang: 'hi', owner: { extraBufferMin: 30, linkedPnr: 'YES', ticketStatus2: 'CONFIRMED' }, status: { slackMin: before - 15 } });
+    expect(getLive).not.toHaveBeenCalled();
+    expect((await route(ev('PATCH', path, { extraBufferMin: 7 }, owner), d)).statusCode).toBe(400);
+    expect((await route(ev('PATCH', path, {}, owner), d)).statusCode).toBe(400);
+    expect(body(await route(ev('GET', path, undefined, owner), d)).owner.extraBufferMin).toBe(30);
+  });
+
   it('plan-b lists later trains for anyone with the link, and says so when train data is down', async () => {
     const { d } = setup();
     const { tripId } = body(await route(ev('POST', '/trips', create), d));
