@@ -204,7 +204,7 @@ describe('watcher scenarios', () => {
     const s = setup({ live: { [L1]: [run1('2026-12-18T15:00:00Z', 10)] } });
     await s.at('2026-12-18T15:00:00Z', W1);
     expect(s.trip().status!.stale).toBe(false);
-    await s.at('2026-12-18T16:00:00Z', W1); // still the 15:00 reading; 30-min polling allows 40 min
+    await s.at('2026-12-18T16:00:00Z', W1); // still the 15:00 reading; 15-min polling allows 25 min
     expect(s.trip().status!.stale).toBe(true);
   });
 
@@ -223,10 +223,10 @@ describe('watcher scenarios', () => {
     expect(s.watches.get(W2)!.nextPollAt).toBe('2026-12-18T22:30:00Z');
   });
 
-  it('polls hourly while the connection is more than 12 h away', async () => {
+  it('polls every 30 min while the connection is more than 12 h away', async () => {
     const s = setup();
     await s.at('2026-12-18T09:00:00Z', W1);
-    expect(s.watches.get(W1)).toMatchObject({ nextPollAt: '2026-12-18T10:00:00Z', last: { state: 'NOT_STARTED', intervalMin: 60 } });
+    expect(s.watches.get(W1)).toMatchObject({ nextPollAt: '2026-12-18T09:30:00Z', last: { state: 'NOT_STARTED', intervalMin: 30 } });
     expect(s.watches.get(W1)!.last).not.toHaveProperty('raw');
   });
 
