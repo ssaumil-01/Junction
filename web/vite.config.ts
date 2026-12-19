@@ -3,6 +3,7 @@ import { loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 // Amplify Gen 3 can't set response headers for a plain Vite site, so CSP and referrer policy ship as <meta> tags.
 // Build only: the dev server needs inline scripts for hot reload. (frame-ancestors can't be set from <meta>.)
@@ -33,6 +34,25 @@ function appVersion(): string {
   }
 }
 
+// Amplify's CDN may keep any file with a fixed name for a year, one copy per compression type, and its purge after a deploy is
+// best effort: phones kept getting last release's /sw.js (seen 19 Dec 2026). Only "/" is never cached. So each release's
+// service worker and its push code get the release in their file names, and "/" points to them.
+function versionedWorker(version: string): Plugin {
+  return {
+    name: 'versioned-worker',
+    apply: 'build',
+    generateBundle() {
+      const push = readFileSync(new URL('./public/push-sw.js', import.meta.url), 'utf8');
+      this.emitFile({ type: 'asset', fileName: `push-${version}.js`, source: push });
+      // Phones from before this change still ask for /sw.js: hand them a worker that saves no pages, so their next load is current.
+      this.emitFile({
+        type: 'asset', fileName: 'sw.js',
+        source: `${push}\nself.addEventListener('install', () => self.skipWaiting());\nself.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));\n`,
+      });
+    },
+  };
+}
+
 export default defineConfig(({ command, mode }) => {
   const apiUrl = loadEnv(mode, process.cwd()).VITE_API_URL;
   const version = appVersion();
@@ -45,18 +65,19 @@ export default defineConfig(({ command, mode }) => {
     plugins: [
       securityMeta(apiUrl),
       react(),
+      versionedWorker(version),
       VitePWA({
         registerType: 'autoUpdate',
-        injectRegister: false, // registered in main.tsx so an update reloads the page
-        // push-sw.js: push + notification click handlers. With injectRegister off the plugin no longer sets skipWaiting/clientsClaim itself.
+        injectRegister: false, // registered in main.tsx
+        filename: `sw-${version}.js`,
+        // With injectRegister off the plugin no longer sets skipWaiting/clientsClaim itself.
         workbox: {
-          importScripts: ['/push-sw.js'],
+          importScripts: [`/push-${version}.js`], // push + notification click handlers
           skipWaiting: true,
           clientsClaim: true,
-          // Amplify's CDN may serve an old copy of every file except "/" (which is no-cache), sw.js included, so a phone can miss
-          // a new version. Opening or reloading therefore always asks the network for the page; the saved copy of "/" is only
-          // for no internet or no answer within 3 s.
-          globPatterns: ['**/*.{js,css}'],
+          // Opening or reloading always asks the network for the page; the saved copy of "/" is only for no internet or
+          // no answer within 3 s.
+          globPatterns: ['assets/*.{js,css}'],
           // "?saved" keeps the saved copy from answering for "/" itself (saved files are matched before runtimeCaching).
           additionalManifestEntries: [{ url: '/?saved', revision: version }],
           navigateFallback: null,

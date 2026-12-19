@@ -10,6 +10,8 @@ export type Preview = { options: ConnectionOption[] };
 export type PreviewRequest = { leg1: { trainNo: string; boardStn: string; boardDate: string }; leg2: { trainNo: string; alightStn: string } };
 export type TripChoices = { extraBufferMin: 0 | 15 | 30; linkedPnr: 'YES' | 'NO' | 'UNSURE'; ticketStatus2: 'CONFIRMED' | 'RAC_WL' | 'UNSURE'; lang: 'en' | 'hi' };
 export type State = 'NOT_STARTED' | 'ON_TRACK' | 'TIGHT' | 'AT_RISK' | 'LIKELY_MISS' | 'MISSED' | 'DONE' | 'CANCELLED' | 'DIVERTED' | 'RESCHEDULED';
+/** Nothing more will change for these trips. */
+export const FINAL: State[] = ['DONE', 'MISSED', 'CANCELLED'];
 export type TripView = {
   tripId: string;
   isOwner: boolean;

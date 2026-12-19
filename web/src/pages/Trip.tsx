@@ -4,7 +4,7 @@ import { AlertsSwitch } from '../components/AlertsSwitch';
 import { EmailAlerts } from '../components/EmailAlerts';
 import { StatusCard } from '../components/StatusCard';
 import { Timeline } from '../components/Timeline';
-import { ApiErr, getTrip, refreshTrip, type TripView } from '../lib/api';
+import { ApiErr, FINAL, getTrip, refreshTrip, type TripView } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { cacheView, cachedView, flushDeletes, forgetTrip, markDelete, ownerToken, saveOwner, unmarkDelete } from '../lib/store';
 import { formatDur, formatWhen } from '../lib/time';
@@ -13,7 +13,6 @@ import { stn, useGo, useToast } from '../lib/ui';
 const POLL_MS = 60_000;
 const FRESH_MS = 5 * 60_000; // the server checks the trains again at most this often
 const UNDO_MS = 5_000;
-const FINAL = ['DONE', 'MISSED', 'CANCELLED'];
 
 /** Moves the owner token from "#k=..." into storage and out of the address bar (APP_FLOW §1). */
 function takeTokenFromHash(id: string) {
@@ -36,7 +35,7 @@ export function Trip() {
     return { view: cachedView(tripId), gone: false, offline: false };
   });
   const [now, setNow] = useState(Date.now);
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState(true); // true on open: never show a saved age before we have asked
 
   const refresh = useCallback(
     (signal?: AbortSignal) =>
@@ -54,8 +53,6 @@ export function Trip() {
             show(await refreshTrip(tripId, ownerToken(tripId), signal));
           } catch {
             // Upstream is down or busy: what is shown stays, with its age. The next minute tries again.
-          } finally {
-            setChecking(false);
           }
         })
         .catch((e: unknown) => {
@@ -64,7 +61,8 @@ export function Trip() {
             forgetTrip(tripId);
             setLoad({ view: null, gone: true, offline: false });
           } else setLoad((l) => ({ ...l, offline: e instanceof ApiErr && e.code === 'OFFLINE' }));
-        }),
+        })
+        .finally(() => !signal?.aborted && setChecking(false)),
     [tripId],
   );
 
@@ -132,7 +130,7 @@ export function Trip() {
       <div className="meta">
         <span role="status">{checking ? t('checking_now') : t('updated', { ago, src: v.status.source })}</span>
       </div>
-      {v.status.stale && !final && (
+      {v.status.stale && !final && !checking && (
         <p className="banner" data-tone="tight">
           {t('stale', { dur: formatDur(ageMin, lang) })}
         </p>

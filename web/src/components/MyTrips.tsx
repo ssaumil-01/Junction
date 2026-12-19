@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ApiErr, FINAL, getTrip } from '../lib/api';
 import { useI18n } from '../lib/i18n';
-import { myTrips, STORE_EVENT } from '../lib/store';
+import { cacheView, forgetTrip, myTrips, ownerToken, STORE_EVENT } from '../lib/store';
 import { formatDate, istDate } from '../lib/time';
 import { STATE_ICON, STATE_TONE, useStatusText } from './StatusCard';
 
-/** Trips made on this phone (from saved owner links). Shows the last status we saw; opening one refreshes it. */
+/** Trips made on this phone (from saved owner links). Shows the last status we saw at once, then the server's. */
 export function MyTrips() {
   const { t, lang } = useI18n();
   const text = useStatusText();
@@ -14,6 +15,13 @@ export function MyTrips() {
     const reread = () => setTrips(myTrips());
     window.addEventListener(STORE_EVENT, reread);
     window.addEventListener('storage', reread);
+    void Promise.all(
+      myTrips().filter((v) => !FINAL.includes(v.status.state)).map(({ tripId }) =>
+        getTrip(tripId, ownerToken(tripId)).then(cacheView, (e) => {
+          if (e instanceof ApiErr && e.status === 404) forgetTrip(tripId);
+        }),
+      ),
+    ).then(reread);
     return () => {
       window.removeEventListener(STORE_EVENT, reread);
       window.removeEventListener('storage', reread);

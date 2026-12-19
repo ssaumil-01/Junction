@@ -161,6 +161,27 @@ describe('trip page', () => {
     expect(calls.filter((c) => c.init.method === 'POST')).toHaveLength(1);
   });
 
+  it('reopening a trip never shows the old age while checking, and the home list gets the new status', async () => {
+    localStorage.setItem(`cnj:owner:${ID}`, 'k'.repeat(32));
+    const v = view('ON_TRACK');
+    const old = new Date(Date.now() - 705 * 60_000).toISOString();
+    const iso = new Date().toISOString();
+    const schedDep = new Date(Date.now() + 3600_000).toISOString();
+    const legs: typeof v.legs = [v.legs[0], { ...v.legs[1], schedDep, etaFinal: schedDep }];
+    localStorage.setItem(`cnj:view:${ID}`, JSON.stringify({ ...v, legs, status: { ...v.status, stale: true, computedAt: old, dataAsOf: old } }));
+    routes[`GET /trips/${ID}`] = () => json({ ...v, legs, status: { ...v.status, state: 'LIKELY_MISS', computedAt: iso, dataAsOf: iso } });
+    renderApp(`/t/${ID}`);
+    expect(screen.getByText('Checking the trains now…')).toBeTruthy();
+    expect(screen.queryByText(/11 hr/)).toBeNull();
+    expect(await screen.findByText('Updated just now · Source: RailRadar')).toBeTruthy();
+    cleanup();
+
+    localStorage.setItem(`cnj:view:${ID}`, JSON.stringify({ ...v, legs }));
+    renderApp();
+    expect(screen.getByText('On track')).toBeTruthy();
+    expect(await screen.findByText("You'll probably miss train 2")).toBeTruthy();
+  });
+
   it('keeps showing the last answer when the live check fails', async () => {
     const v = view('ON_TRACK');
     const old = new Date(Date.now() - 42 * 60_000).toISOString();

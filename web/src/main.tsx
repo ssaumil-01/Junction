@@ -1,19 +1,20 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { registerSW } from 'virtual:pwa-register';
 import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { I18nProvider } from './lib/i18n';
 import './styles/tokens.css';
 import './styles/base.css';
 
-// A new version reloads the page as soon as its service worker takes over (the setup draft is in sessionStorage).
-registerSW({
-  immediate: true,
-  // Phones keep a tab open for days without reloading it: look for a new version whenever the tab comes back.
-  onRegisteredSW(_url, reg) {
-    if (reg) document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void reg.update());
-  },
+// Every release has its own service worker file name, so no cache in between can hand out an old one (see vite.config.ts).
+if (import.meta.env.PROD) void navigator.serviceWorker?.register(`/sw-${import.meta.env.VITE_APP_VERSION}.js`).catch(() => undefined);
+
+// Phones keep a tab open for days: when it comes back, reload if the site has moved on to another release.
+const myScript = document.querySelector('script[type="module"][src^="/assets/"]')?.getAttribute('src');
+document.addEventListener('visibilitychange', async () => {
+  if (!myScript || document.visibilityState !== 'visible') return;
+  const page = await fetch('/', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''), () => '');
+  if (page.includes('src="/assets/') && !page.includes(myScript)) window.location.reload();
 });
 
 createRoot(document.getElementById('root')!).render(
