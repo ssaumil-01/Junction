@@ -1,16 +1,17 @@
 // Plan B (PRD FR-5): later direct trains from the change city to the user's final station. Pure.
-import type { IsoUtc, LocalDate, StationBoard, TrainBetween } from '../providers/types';
+import type { IsoUtc, LiveStatus, LocalDate, TrainBetween } from '../providers/types';
 import { addMinutes, weekdayOf } from './runDate';
 import { transferBetween } from './transfer';
 
 export interface PlanBTrain {
   trainNo: string;
+  runDate: LocalDate;
   trainName: string;
   fromStn: string;
   fromName: string;
   dep: IsoUtc;
   arrFinal: IsoUtc;
-  /** null = not known yet (the station board only covers the next few hours). */
+  /** null = not known yet (the train has not started). */
   delayMin: number | null;
   /** How to get there when it is not the station train 1 arrives at. */
   move: { mode: 'walk' | 'metro' | 'cab'; min: number } | null;
@@ -24,7 +25,9 @@ export interface PlanBInput {
   train2: { trainNo: string; runDate: LocalDate };
   /** Direct trains per station of the change city, the preferred station first. */
   found: { fromStn: string; trains: TrainBetween[] }[];
-  boards?: Record<string, StationBoard | undefined>;
+  toStn: string;
+  /** Live status per `trainNo#runDate`, where known. Timetables and station boards show cut-short trains as normal. */
+  live?: Record<string, LiveStatus | undefined>;
 }
 
 export const PLAN_B_MAX = 3;
@@ -44,9 +47,9 @@ export function pickPlanB(i: PlanBInput): PlanBTrain[] {
       const run = `${t.trainNo}#${t.runDate}`;
       if (dep < ready || dep > ready + WITHIN_MIN * 60_000) continue;
       if (!t.runDays.includes(weekdayOf(t.runDate)) || out.has(run) || run === `${i.train2.trainNo}#${i.train2.runDate}`) continue;
-      const b = i.boards?.[fromStn]?.entries.find((e) => e.trainNo === t.trainNo && (!e.runDate || e.runDate === t.runDate));
-      if (b?.cancelled) continue;
-      out.set(run, { trainNo: t.trainNo, trainName: t.trainName, fromStn, fromName: t.fromName, dep: t.dep, arrFinal: t.arr, delayMin: b?.delayMin ?? null, move: change.sameStation ? null : { mode: change.mode, min: change.baseTransferMin }, irctcUrl: IRCTC_URL });
+      const l = i.live?.[run];
+      if (l?.state === 'CANCELLED' || (l?.divertedSkips ? l.divertedSkips.some((s) => s === fromStn || s === i.toStn) : l?.state === 'DIVERTED')) continue;
+      out.set(run, { trainNo: t.trainNo, runDate: t.runDate, trainName: t.trainName, fromStn, fromName: t.fromName, dep: t.dep, arrFinal: t.arr, delayMin: l && l.state !== 'NOT_STARTED' ? l.delayMin : null, move: change.sameStation ? null : { mode: change.mode, min: change.baseTransferMin }, irctcUrl: IRCTC_URL });
     }
   }
   const at = (t: PlanBTrain) => Date.parse(t.arrFinal) + (t.delayMin ?? 0) * 60_000;

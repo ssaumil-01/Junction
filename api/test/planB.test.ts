@@ -3,7 +3,7 @@ import { pickPlanB, type PlanBInput } from '../src/core/planB';
 import { findPlanB, type PlanBDeps } from '../src/lib/planB';
 import type { TripItem } from '../src/lib/db';
 import { FakeProvider } from '../src/providers/fake';
-import { UpstreamError, type TrainBetween, type Weekday } from '../src/providers/types';
+import { UpstreamError, type LiveStatus, type TrainBetween, type Weekday } from '../src/providers/types';
 
 const ALL: Weekday[] = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 // Synthetic trains (99xxx). Train 1 reaches New Delhi at 03:00Z (8:30 am IST) on Sunday 20 Dec; 25 min to change there.
@@ -11,7 +11,7 @@ const eta1 = '2026-12-20T03:00:00Z';
 const t = (trainNo: string, dep: string, arr: string, over: Partial<TrainBetween> = {}): TrainBetween =>
   ({ trainNo, trainName: `Test ${trainNo}`, fromName: 'New Delhi', dep: `2026-12-20T${dep}:00Z`, arr: `2026-12-20T${arr}:00Z`, runDate: '2026-12-20', runDays: ALL, ...over });
 const input = (trains: TrainBetween[], over: Partial<PlanBInput> = {}): PlanBInput =>
-  ({ now: '2026-12-20T01:00:00Z', arriveStn: 'NDLS', eta1, extraBufferMin: 0, train2: { trainNo: '99902', runDate: '2026-12-20' }, found: [{ fromStn: 'NDLS', trains }], ...over });
+  ({ now: '2026-12-20T01:00:00Z', arriveStn: 'NDLS', toStn: 'BPL', eta1, extraBufferMin: 0, train2: { trainNo: '99902', runDate: '2026-12-20' }, found: [{ fromStn: 'NDLS', trains }], ...over });
 const nos = (i: PlanBInput) => pickPlanB(i).map((x) => x.trainNo);
 
 describe('pickPlanB', () => {
@@ -22,11 +22,12 @@ describe('pickPlanB', () => {
     expect(nos(input(trains.slice(0, 2), { extraBufferMin: 15 }))).toEqual([]); // the user's own extra time counts
   });
 
-  it('never lists train 2 itself, a train that does not run that day, or a cancelled one', () => {
+  it('never lists train 2 itself, a train that does not run that day, or one that is cancelled or cut short before the final station', () => {
     const tue = { runDays: ['TUE'] as Weekday[] };
-    const board = { stationCode: 'NDLS', observedAt: eta1, entries: [{ trainNo: '99912', runDate: '2026-12-20', cancelled: true }, { trainNo: '99913', runDate: '2026-12-20', delayMin: 90 }] };
-    const trains = [t('99902', '04:00', '06:00'), t('99911', '04:00', '06:00', tue), t('99912', '05:00', '08:00'), t('99913', '06:00', '09:00'), t('99914', '07:00', '10:00')];
-    const r = pickPlanB(input(trains, { boards: { NDLS: board } }));
+    const l = (trainNo: string, state: LiveStatus['state'], delayMin = 0, over: Partial<LiveStatus> = {}) => ({ [`${trainNo}#2026-12-20`]: { trainNo, runDate: '2026-12-20', observedAt: eta1, state, delayMin, ...over } });
+    const live = { ...l('99912', 'CANCELLED'), ...l('99913', 'RUNNING', 90), ...l('99915', 'NOT_STARTED', 0, { divertedSkips: ['BPL'] }), ...l('99914', 'NOT_STARTED', 0, { divertedSkips: ['ET'] }) };
+    const trains = [t('99902', '04:00', '06:00'), t('99911', '04:00', '06:00', tue), t('99912', '05:00', '08:00'), t('99913', '06:00', '09:00'), t('99914', '07:00', '10:00'), t('99915', '05:00', '07:00')];
+    const r = pickPlanB(input(trains, { live }));
     expect(r.map((x) => [x.trainNo, x.delayMin])).toEqual([['99914', null], ['99913', 90]]); // 90 min late: now the slower choice
   });
 

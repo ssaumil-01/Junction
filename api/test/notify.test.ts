@@ -53,7 +53,7 @@ describe('alert copy', () => {
   });
 
   it('names the next train when there is one', () => {
-    const next = { trainNo: '99910', trainName: 'C', fromStn: 'NDLS', fromName: 'New Delhi', dep: '2026-12-19T04:30:00Z', arrFinal: '2026-12-19T12:00:00Z', delayMin: null, move: null, irctcUrl: '' };
+    const next = { trainNo: '99910', runDate: '2026-12-19', trainName: 'C', fromStn: 'NDLS', fromName: 'New Delhi', dep: '2026-12-19T04:30:00Z', arrFinal: '2026-12-19T12:00:00Z', delayMin: null, move: null, irctcUrl: '' };
     const line = 'Next option: 99910 from New Delhi at 10:00 am, 19 Dec, reaches Bhopal at 5:30 pm, 19 Dec.';
     expect(noticeFor(trip(), 'LIKELY_MISS', undefined, next)!.body).toBe(`99901 is 45 min late. ${line}`);
     expect(noticeFor(trip(), 'MISSED', undefined, next)!.body).toBe(line);

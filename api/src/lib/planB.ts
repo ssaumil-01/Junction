@@ -1,20 +1,20 @@
-// Fetches what Plan B needs (train lists cached 6 h, station boards 5 min) and picks the trains.
+// Fetches what Plan B needs (train lists cached 6 h, live status 5 min) and picks the trains.
 import { PLAN_B_MAX, pickPlanB, type PlanBTrain } from '../core/planB';
 import { addDays, istDateOf } from '../core/runDate';
 import { cityStations } from '../core/transfer';
-import type { IsoUtc, LocalDate, StationBoard, TrainBetween, TrainDataProvider } from '../providers/types';
+import type { IsoUtc, LiveStatus, LocalDate, TrainBetween, TrainDataProvider } from '../providers/types';
 import type { Clock } from './clock';
 import type { CacheKind, Db, TripItem } from './db';
 
 export interface PlanBDeps {
   clock: Clock;
-  provider: Pick<TrainDataProvider, 'getTrainsBetween' | 'getStationBoard'>;
+  provider: Pick<TrainDataProvider, 'getTrainsBetween' | 'getLive'>;
   db: Pick<Db, 'getCache' | 'putCache'>;
 }
 
 const BETWEEN_TTL_SEC = 6 * 3600;
-const BOARD_TTL_SEC = 300;
-const BOARD_WAIT_MS = 3500; // delays are a bonus: never hold the list back for them
+const LIVE_TTL_SEC = 300;
+const LIVE_WAIT_MS = 3500; // never hold the list back for a slow answer
 
 async function cached<T>(d: PlanBDeps, kind: CacheKind, key: string, ttl: number, load: () => Promise<T>): Promise<T> {
   const hit = await d.db.getCache<T>(kind, key, d.clock.now());
@@ -44,8 +44,9 @@ export async function findPlanB(d: PlanBDeps, trip: TripItem): Promise<PlanBTrai
     if (r.every((x) => x.status === 'rejected')) throw (r[0] as PromiseRejectedResult).reason;
     return r.flatMap((x, i) => (x.status === 'fulfilled' ? [{ fromStn: stations[i]!, trains: x.value }] : []));
   };
-  const pick = (found: Awaited<ReturnType<typeof list>>, boards: Record<string, StationBoard | undefined> = {}) =>
-    pickPlanB({ now, arriveStn: ch.arriveStn, eta1: s.eta1, extraBufferMin: trip.extraBufferMin, train2: l2, found, boards });
+  const live: Record<string, LiveStatus | undefined> = {};
+  const pick = (found: Awaited<ReturnType<typeof list>>) =>
+    pickPlanB({ now, arriveStn: ch.arriveStn, toStn: String(l2.toStn), eta1: s.eta1, extraBufferMin: trip.extraBufferMin, train2: l2, found, live });
 
   const day = istDateOf(from);
   let found = await list(day);
@@ -53,12 +54,14 @@ export async function findPlanB(d: PlanBDeps, trip: TripItem): Promise<PlanBTrai
     const next = await list(addDays(day, 1)).catch(() => []);
     found = [...found, ...next];
   }
-  const boards: Record<string, StationBoard | undefined> = {};
-  await Promise.all(
-    [...new Set(pick(found).map((t) => t.fromStn))].map(async (stn) => {
-      const load = cached<StationBoard>(d, 'BOARD', stn, BOARD_TTL_SEC, () => d.provider.getStationBoard(stn)).catch(() => undefined);
-      boards[stn] = await Promise.race([load, new Promise<undefined>((r) => setTimeout(() => r(undefined), BOARD_WAIT_MS).unref())]);
-    }),
-  );
-  return pick(found, boards);
+  // Ask about each train we are about to suggest. If one drops out, its replacement is asked about too.
+  for (let round = 0; round < 2; round++) {
+    const ask = pick(found).filter((t) => !(`${t.trainNo}#${t.runDate}` in live));
+    await Promise.all(ask.map(async (t) => {
+      const key = `${t.trainNo}#${t.runDate}`;
+      const load = cached<LiveStatus>(d, 'LIVE', key, LIVE_TTL_SEC, () => d.provider.getLive(t.trainNo, t.runDate)).catch(() => undefined);
+      live[key] = await Promise.race([load, new Promise<undefined>((r) => setTimeout(() => r(undefined), LIVE_WAIT_MS).unref())]);
+    }));
+  }
+  return pick(found);
 }

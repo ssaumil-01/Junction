@@ -85,8 +85,8 @@ export interface PushSub {
   createdAt: IsoUtc;
   failures?: number;
 }
-export type CacheKind = 'SCHED' | 'BOARD' | 'BETWEEN';
-const CACHE_SK: Record<CacheKind, string> = { SCHED: 'META', BOARD: 'LIVE', BETWEEN: 'META' };
+export type CacheKind = 'SCHED' | 'BOARD' | 'BETWEEN' | 'LIVE';
+const CACHE_SK: Record<CacheKind, string> = { SCHED: 'META', BOARD: 'LIVE', BETWEEN: 'META', LIVE: 'LIVE' };
 
 const tripPk = (id: string) => `TRIP#${id}`;
 const trainPk = (trainNo: string, runDate: string, replaySet?: string) =>

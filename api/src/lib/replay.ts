@@ -2,7 +2,7 @@
 import { ReplayProvider } from '../providers/replay';
 import type { TrainDataProvider } from '../providers/types';
 import { offsetClock, type Clock } from './clock';
-import type { Db, TripItem } from './db';
+import type { CacheKind, Db, TripItem } from './db';
 
 type Needs = { clock: Clock; provider: TrainDataProvider; db: Pick<Db, 'replayFrames' | 'getWatch' | 'updateWatch' | 'getCache' | 'putCache'> };
 
@@ -16,8 +16,8 @@ export function forTrip<D extends Needs>(d: D, replay: TripItem['replay']): D {
     // Poll times are stored in real time, because the watcher looks for due watches by the real clock.
     getWatch: (pk: string) => real.getWatch(pk).then((w) => w && { ...w, nextPollAt: shift(w.nextPollAt, -1) }),
     updateWatch: (pk: string, v: number, f: Parameters<Db['updateWatch']>[2]) => real.updateWatch(pk, v, { ...f, nextPollAt: shift(f.nextPollAt, 1) }),
-    // Today's station boards must never mix with a recorded day.
-    getCache: (kind: 'SCHED' | 'BOARD' | 'BETWEEN', key: string, now: Date) => (kind === 'BOARD' ? Promise.resolve(undefined) : real.getCache(kind, key, now)),
+    // Today's live readings must never mix with a recorded day.
+    getCache: (kind: CacheKind, key: string, now: Date) => (kind === 'BOARD' || kind === 'LIVE' ? Promise.resolve(undefined) : real.getCache(kind, key, now)),
     putCache: async () => undefined,
   });
   const provider: TrainDataProvider = {
