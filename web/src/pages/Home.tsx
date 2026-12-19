@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { MyTrips } from '../components/MyTrips';
 import { PnrPaste } from '../components/PnrPaste';
+import { StationField } from '../components/StationField';
 import { TrainField } from '../components/TrainField';
 import { ApiErr, previewConnection, type Train } from '../lib/api';
 import { requestOf, useDraft, type Draft } from '../lib/draft';
@@ -85,23 +86,7 @@ export function Home() {
           <TrainField id="train1" label="f_train1" value={d.train1} train={d.t1} onValue={(v) => edit({ train1: v })} onTrain={(tr) => edit({ t1: tr })} />
           {d.t1 && (
             <>
-              <div className="field">
-                <label htmlFor="board">{t('f_board')}</label>
-                <select
-                  id="board"
-                  value={d.board}
-                  aria-invalid={fieldErrors.board ? true : undefined}
-                  aria-describedby={fieldErrors.board ? 'board-msg' : undefined}
-                  onChange={(e) => edit({ board: e.target.value })}
-                >
-                  {d.t1.stops.filter((s) => s.dep).map((s) => (
-                    <option key={s.code} value={s.code}>
-                      {stn(s.code, names)}
-                    </option>
-                  ))}
-                </select>
-                {fieldErrors.board && <p id="board-msg" className="error">{fieldErrors.board}</p>}
-              </div>
+              <StationField id="board" label="f_board" stops={d.t1.stops.filter((s) => s.dep)} value={d.board} onPick={(board) => edit({ board })} error={fieldErrors.board} />
               <div className="field">
                 <label htmlFor="date">{t('f_date')}</label>
                 <input id="date" type="date" value={d.date} min={addDays(today, -1)} max={addDays(today, 120)} onChange={(e) => edit({ date: e.target.value })} />
@@ -122,23 +107,7 @@ export function Home() {
             error={same ? t('err_same') : undefined}
           />
           {d.t2 && !same && (
-            <div className="field">
-              <label htmlFor="alight">{t('f_alight')}</label>
-              <select
-                id="alight"
-                value={d.alight}
-                aria-invalid={fieldErrors.alight ? true : undefined}
-                aria-describedby={fieldErrors.alight ? 'alight-msg' : undefined}
-                onChange={(e) => edit({ alight: e.target.value })}
-              >
-                {d.t2.stops.filter((s) => s.arr).map((s) => (
-                  <option key={s.code} value={s.code}>
-                    {stn(s.code, names)}
-                  </option>
-                ))}
-              </select>
-              {fieldErrors.alight && <p id="alight-msg" className="error">{fieldErrors.alight}</p>}
-            </div>
+            <StationField id="alight" label="f_alight" stops={d.t2.stops.filter((s) => s.arr)} value={d.alight} onPick={(alight) => edit({ alight })} error={fieldErrors.alight} />
           )}
         </fieldset>
 

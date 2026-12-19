@@ -62,8 +62,8 @@ describe('setup', () => {
     routes['POST /trips'] = () => json({ tripId: 'TRIPaaaaaaaaaaaaaaaaa', ownerToken: 'tok_'.padEnd(32, 'x'), ownerUrl: '', familyUrl: '', trip: view('NOT_STARTED') }, 201);
     renderApp();
     await fillTrains();
-    expect((screen.getByLabelText('Where do you get on?') as HTMLSelectElement).value).toBe('LKO');
-    expect((screen.getByLabelText('Where do you get off?') as HTMLSelectElement).value).toBe('BPL');
+    expect((screen.getByLabelText('Where do you get on?') as HTMLInputElement).value).toMatch(/\(LKO\)$/);
+    expect((screen.getByLabelText('Where do you get off?') as HTMLInputElement).value).toMatch(/\(BPL\)$/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Find my connection' }));
     expect(await screen.findByRole('heading', { name: 'A few quick questions' })).toBeTruthy();
@@ -147,7 +147,7 @@ describe('PNR paste', () => {
     expect(await screen.findByText('99901 · Test One')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Second train PNR'), { target: { value: '2222222222' } });
     expect(await screen.findByText('99902 · Test Two')).toBeTruthy();
-    expect((screen.getByLabelText('Where do you get on?') as HTMLSelectElement).value).toBe('CNB');
+    expect((screen.getByLabelText('Where do you get on?') as HTMLInputElement).value).toMatch(/\(CNB\)$/);
     expect((screen.getByLabelText('Date you get on') as HTMLInputElement).value).toBe('2026-12-21');
     expect(sent).toEqual(['{"pnr":"1111111111"}', '{"pnr":"2222222222"}']);
     const stored = JSON.stringify({ ...sessionStorage, ...localStorage });

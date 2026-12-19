@@ -17,6 +17,8 @@
   "f_train2": "Second train number",
   "f_train_ph": "e.g. 12430",
   "f_board": "Where do you get on?",
+  "stn_type": "Type a few letters",
+  "stn_none": "No station by that name on this train.",
   "f_date": "Date you get on",
   "f_alight": "Where do you get off?",
   "train_checking": "Checking train {no}…",

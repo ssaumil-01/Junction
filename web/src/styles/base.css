@@ -162,8 +162,7 @@ a {
 .field label {
   font-weight: 600;
 }
-.field input,
-.field select {
+.field input {
   min-height: var(--tap-main);
   width: 100%;
   padding: 0 var(--s4);
@@ -174,8 +173,7 @@ a {
   font: inherit;
   font-size: var(--text-lg);
 }
-.field input:focus-visible,
-.field select:focus-visible {
+.field input:focus-visible {
   outline-offset: 0;
   border-color: var(--focus);
 }
@@ -380,8 +378,7 @@ legend {
   font-weight: 650;
   line-height: var(--leading-tight);
 }
-.field select {
-  appearance: none;
+.field .station {
   font-size: var(--text-md); /* long station names must fit at 360 px */
   padding-left: var(--s3);
   padding-right: var(--s6);
@@ -390,8 +387,39 @@ legend {
   background-size: 0.375rem 0.375rem;
   background-repeat: no-repeat;
 }
-.field input[aria-invalid='true'],
-.field select[aria-invalid='true'] {
+.station-list {
+  position: relative;
+  max-height: 17rem; /* a cut-off row at the bottom shows there is more */
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+}
+.station-list li {
+  display: flex;
+  align-items: center;
+  min-height: 3rem;
+  padding: var(--s2) var(--s3);
+  cursor: pointer;
+}
+.station-list li + li {
+  border-top: 1px solid var(--hairline);
+}
+.station-list li.at {
+  background: var(--idle-bg);
+}
+.station-list li[aria-selected='true'] {
+  font-weight: 650;
+}
+.station-list li[aria-selected='true']::after {
+  content: '✓';
+  margin-left: auto;
+  padding-left: var(--s2);
+}
+.field input[aria-invalid='true'] {
   border-color: var(--risk-ink);
 }
 .field .found {
