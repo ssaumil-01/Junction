@@ -50,11 +50,17 @@ export function addMinutes(iso: IsoUtc, min: number): IsoUtc {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "1:15 am, 20 Dec" in IST (12-hour, as CLAUDE.md UI rules require). */
-export function formatIst(iso: IsoUtc): string {
+const MONTHS_HI = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
+
+/** "1:15 am, 20 Dec" (en) or "रात 1:15, 20 दिसंबर" (hi), in IST, 12-hour. */
+export function formatIst(iso: IsoUtc, lang: 'en' | 'hi' = 'en'): string {
   const d = new Date(Date.parse(iso) + IST_OFFSET_MIN * 60_000);
   const h = d.getUTCHours();
   const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  if (lang === 'hi') {
+    const part = h < 4 || h >= 20 ? 'रात' : h < 12 ? 'सुबह' : h < 16 ? 'दोपहर' : 'शाम'; // same hours as the app's own times
+    return `${part} ${h % 12 || 12}:${mm}, ${d.getUTCDate()} ${MONTHS_HI[d.getUTCMonth()]}`;
+  }
   return `${h % 12 || 12}:${mm} ${h < 12 ? 'am' : 'pm'}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 

@@ -62,7 +62,7 @@ export function Home() {
           nextDate: next,
         });
       } else if (x.code === 'VALIDATION' && (field === 'leg1.boardStn' || field === 'leg2.alightStn')) {
-        setFieldErrors({ [field === 'leg1.boardStn' ? 'board' : 'alight']: errorText(x.code, x.message) });
+        setFieldErrors({ [field === 'leg1.boardStn' ? 'board' : 'alight']: field === 'leg2.alightStn' && lang !== 'en' ? t('err_alight') : errorText(x.code, x.message) });
       } else if (x.code === 'TRAIN_NOT_FOUND') {
         setFormError({ text: t('err_check') });
       } else {

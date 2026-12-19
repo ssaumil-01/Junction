@@ -21,7 +21,7 @@ describe('alert copy', () => {
     expect(noticeFor(trip({ slackMin: -20 }), 'LIKELY_MISS', 'AT_RISK')).toEqual({
       title: "❌ You'll probably miss 99902",
       body: '99901 is 45 min late. It reaches New Delhi around 7:00 am, 19 Dec; 99902 leaves at 7:40 am, 19 Dec.',
-      url: `/t/${'T'.repeat(21)}`, tag: 'T'.repeat(21),
+      url: `/t/${'T'.repeat(21)}`, tag: 'T'.repeat(21), lang: 'en',
     });
     expect(noticeFor(trip({ reason: 'CANCELLED_2' }), 'CANCELLED', undefined)!.title).toBe('🚫 99902 cancelled');
   });
@@ -39,6 +39,17 @@ describe('alert copy', () => {
     expect(at('2026-12-18T12:00:00Z', 'CONFIRMED', 'CANCELLED', 'CANCELLED_1')).toContain('Decide by 11:40 pm, 18 Dec');
     expect(at('2026-12-18T12:00:00Z', 'CONFIRMED', 'CANCELLED', 'CANCELLED_2')).not.toContain('Decide by');
     expect(at('2026-12-18T12:00:00Z', 'CONFIRMED', 'DIVERTED')).toContain('may not stop at New Delhi');
+  });
+
+  it('speaks Hindi for a Hindi trip, with no English sentence left', () => {
+    const hi = (over: Parameters<typeof trip>[0]) => ({ ...trip({ computedAt: '2026-12-18T17:25:00Z', ...over }), lang: 'hi', ticketStatus2: 'CONFIRMED' }) as TripItem;
+    expect(noticeFor(hi({ slackMin: -20 }), 'LIKELY_MISS', undefined)).toMatchObject({
+      title: '❌ 99902 छूटने की संभावना है', lang: 'hi',
+      body: '99901 45 मिनट लेट है। यह New Delhi लगभग सुबह 7:00, 19 दिसंबर को पहुँचेगी; 99902 सुबह 7:40, 19 दिसंबर को निकलेगी। रात 11:40, 18 दिसंबर तक फ़ैसला करें: दूसरी ट्रेन का लगभग 50% किराया बच सकता है।',
+    });
+    const states = ['TIGHT', 'AT_RISK', 'LIKELY_MISS', 'CANCELLED', 'DIVERTED', 'MISSED'] as const;
+    const all = [...states.map((st) => noticeFor(hi({ state: st }), st, undefined)!), noticeFor(hi({}), 'ON_TRACK', 'TIGHT')!, watchNotice(hi({})), reminderNotice(hi({ state: 'LIKELY_MISS' }))];
+    for (const n of all) expect(`${n.title} ${n.body}`.replace(/New Delhi|Bhopal|NTES/g, '')).not.toMatch(/[A-Za-z]/);
   });
 
   it('names the next train when there is one', () => {

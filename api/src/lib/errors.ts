@@ -14,7 +14,7 @@ export const ERRORS = {
   NOT_RUNNING_ON_DATE: [422, "This train doesn't run from that station on that date."],
   NO_CONNECTION_POINT: [422, "These trains don't meet at the same station or city."],
   IMPOSSIBLE_ON_SCHEDULE: [422, 'Train 2 leaves before train 1 arrives, even on time.'],
-  RATE_LIMITED: [429, 'Too many requests. Try again in a minute.'],
+  RATE_LIMITED: [429, 'Too many tries. Wait a while, then try again.'],
   UPSTREAM_UNAVAILABLE: [503, "We can't reach train data right now. Try again in a minute."],
   CAPACITY_REACHED: [503, "We're watching the maximum number of trips right now."],
   INTERNAL: [500, 'Something went wrong on our side. Please try again.'],

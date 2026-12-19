@@ -24,6 +24,8 @@ export type PlanBTrain = {
 export type PlanB = { alternatives: PlanBTrain[]; catchUp: unknown[] };
 export type TripView = {
   tripId: string;
+  /** The language its alerts are sent in. */
+  lang?: 'en' | 'hi';
   isOwner: boolean;
   legs: [
     { trainNo: string; trainName: string; runDate: string; fromStn: string; toStn: string; schedArr: string; eta: string; delayMin: number; ntesUrl: string },

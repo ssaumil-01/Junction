@@ -74,6 +74,8 @@ export function useErrorText() {
         case 'NO_CONNECTION_POINT': return t('err_no_point');
         case 'IMPOSSIBLE_ON_SCHEDULE': return t('err_impossible');
         case 'SAME_TRAIN': return t('err_same');
+        case 'UNAUTHORIZED': return t('err_view_only');
+        case 'LIMIT_REACHED': return t('err_limit');
         case 'CAPACITY_REACHED': return t('err_capacity');
         case 'EMAIL_NOT_ALLOWED': return t('err_email_not_allowed');
         // Field errors carry station names from the server; English only for now.

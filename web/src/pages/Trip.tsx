@@ -9,7 +9,7 @@ import { PlanBPreview } from '../components/PlanB';
 import { ShareTrip } from '../components/ShareTrip';
 import { StatusCard } from '../components/StatusCard';
 import { Timeline } from '../components/Timeline';
-import { ApiErr, FINAL, getTrip, refreshTrip, type State, type TripView } from '../lib/api';
+import { ApiErr, FINAL, getTrip, patchTrip, refreshTrip, type State, type TripView } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { cacheView, cachedView, flushDeletes, forgetTrip, markDelete, ownerToken, saveOwner, unmarkDelete } from '../lib/store';
 import { formatDur, formatWhen } from '../lib/time';
@@ -30,7 +30,7 @@ function takeTokenFromHash(id: string) {
   history.replaceState(history.state, '', window.location.pathname + window.location.search);
 }
 
-type Load = { view: TripView | null; gone: boolean; offline: boolean };
+type Load = { view: TripView | null; gone: boolean; offline: boolean; failed?: boolean };
 
 /** S5 status (owner) and S8 family view. Shows the saved copy at once, then refreshes every minute. */
 export function Trip() {
@@ -68,7 +68,7 @@ export function Trip() {
           if (e instanceof ApiErr && e.status === 404) {
             forgetTrip(tripId);
             setLoad({ view: null, gone: true, offline: false });
-          } else setLoad((l) => ({ ...l, offline: e instanceof ApiErr && e.code === 'OFFLINE' }));
+          } else setLoad((l) => ({ ...l, failed: true, offline: e instanceof ApiErr && e.code === 'OFFLINE' }));
         })
         .finally(() => !signal?.aborted && setChecking(false)),
     [tripId, show],
@@ -91,6 +91,11 @@ export function Trip() {
   }, [refresh]);
 
   const v = load.view;
+  // Alerts follow the language the owner reads the app in.
+  useEffect(() => {
+    const token = ownerToken(tripId);
+    if (token && v?.owner && v.lang && v.lang !== lang) patchTrip(tripId, token, { lang }).then(show, () => {}); // next visit tries again
+  }, [tripId, lang, v?.owner, v?.lang, show]);
   if (load.gone) {
     return (
       <>
@@ -100,6 +105,16 @@ export function Trip() {
           {t('watch_new')}
         </button>
       </>
+    );
+  }
+  if (!v && load.failed) {
+    return (
+      <div className="alert" role="alert">
+        <p>{t(load.offline ? 'err_offline' : 'err_open')}</p>
+        <button type="button" className="btn" onClick={() => (setLoad({ view: null, gone: false, offline: false }), void refresh())}>
+          {t('retry')}
+        </button>
+      </div>
     );
   }
   if (!v) {

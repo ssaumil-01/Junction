@@ -192,6 +192,25 @@ describe('trip page', () => {
     expect(screen.getByRole('heading', { name: 'On track' })).toBeTruthy();
   });
 
+  it('a first visit that gets no answer says so and can try again', async () => {
+    let up = false;
+    vi.stubGlobal('fetch', vi.fn(async () => (up ? json(view('ON_TRACK', { isOwner: false })) : apiError(500, 'INTERNAL'))));
+    renderApp('/t/TRIPaaaaaaaaaaaaaaaaa');
+    expect((await screen.findByRole('alert')).textContent).toContain("We can't open this trip right now.");
+    up = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('On track')).toBeTruthy();
+  });
+
+  it('alerts follow the language the owner reads the app in', async () => {
+    const owner = { extraBufferMin: 0 as const, linkedPnr: 'UNSURE' as const, ticketStatus2: 'CONFIRMED' as const, alerts: { push: true, email: false } };
+    localStorage.setItem('cnj:owner:TRIPaaaaaaaaaaaaaaaaa', 'tok_'.padEnd(32, 'x'));
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => json(view('ON_TRACK', { owner, lang: init?.method === 'PATCH' ? 'hi' : 'en' })));
+    vi.stubGlobal('fetch', fetchMock);
+    renderApp('/t/TRIPaaaaaaaaaaaaaaaaa', 'hi');
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([, i]) => i?.method === 'PATCH').map(([, i]) => i!.body)).toEqual(['{"lang":"hi"}']));
+  });
+
   it('family view: read-only banner, final arrival, no controls', async () => {
     routes[`GET /trips/${ID}`] = () => json(view('TIGHT', { isOwner: false }));
     renderApp(`/t/${ID}`);

@@ -11,6 +11,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(d.title || 'Junction', {
       body: d.body || '',
       tag: d.tag,
+      lang: d.lang,
       renotify: Boolean(d.tag),
       icon: '/icons/icon-192.png',
       data: { url: d.url || '/' },
