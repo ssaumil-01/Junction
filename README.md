@@ -69,7 +69,7 @@ Checks run every 30 minutes when the change is more than 12 hours away, every 15
 
 | Service | What it does here |
 |---|---|
-| **Lambda** (Node.js 22, arm64) | One function for the API, one for the train watcher |
+| **Lambda** (Node.js 24, arm64) | One function for the API, one for the train watcher |
 | **EventBridge Scheduler** | Starts the watcher every 5 minutes |
 | **DynamoDB** | Trips, trains being watched, recent readings and caches in one table. Old data deletes itself |
 | **API Gateway** (HTTP API) | Public API with CORS and rate limits |
