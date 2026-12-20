@@ -143,7 +143,8 @@ async function refresh(id: string, event: APIGatewayProxyEventV2, d: Deps) {
   const now = td.clock.now();
   const s = trip.status;
   const over = !s || ['DONE', 'MISSED', 'CANCELLED'].includes(s.state);
-  if (!over && minutesBetween(s.computedAt, now.toISOString()) >= FRESH_MIN) {
+  const first = s?.unchecked && trip.mode === 'LIVE'; // a replay waits for the watcher, so its first alert can reach a locked phone
+  if (!over && (first || minutesBetween(s.computedAt, now.toISOString()) >= FRESH_MIN)) {
     await checkRateLimit(d.db, id, 'refresh', d.clock.now()); // upstream down: don't hammer it
     await refreshTrip(td, trip).catch((e) => upstream(e, new ApiError('UPSTREAM_UNAVAILABLE')));
   }

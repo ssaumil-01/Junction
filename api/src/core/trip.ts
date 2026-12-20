@@ -46,7 +46,7 @@ export function buildTrip(a: {
       .filter((s) => [req.leg1.boardStn, o.arriveStn, o.departStn, req.leg2.alightStn].includes(s.code))
       .map((s) => [s.code, s.name])),
     extraBufferMin: c.extraBufferMin, linkedPnr: c.linkedPnr, ticketStatus2: c.ticketStatus2,
-    status: { ...risk, computedAt: nowIso },
+    status: { ...risk, computedAt: nowIso, unchecked: true },
     candidateState: risk.state, candidateCount: 0, notifyCount: 0,
     tripEndsAt: schedArrFinal,
     expiresAt: Math.floor(Date.parse(schedArrFinal) / 1000) + KEEP_AFTER_TRIP_SEC,
@@ -89,7 +89,7 @@ export function tripView(trip: TripItem, opts: { isOwner: boolean; now: Date; al
     change: { arriveStn: ch.arriveStn, departStn: ch.departStn, sameStation: ch.sameStation, requiredTransferMin: s.requiredTransferMin, mode: ch.mode, estimated: true, estimate: ch.estimate },
     status: {
       state: s.state, stale: s.stale, slackMin: s.slackMin, slackLowMin: s.slackLowMin, slackHighMin: s.slackHighMin,
-      reason: s.reason, skips: s.skips, computedAt: s.computedAt, dataAsOf: s.dataAsOf, source: trip.mode === 'REPLAY' ? 'Replay' : 'RailRadar',
+      reason: s.reason, skips: s.skips, computedAt: s.computedAt, dataAsOf: s.dataAsOf, unchecked: s.unchecked, source: trip.mode === 'REPLAY' ? 'Replay' : 'RailRadar',
     },
     decideBy: { show: d.show, deadline: d.deadline, deductionPct: d.deductionPct, ruleId: d.ruleId, lines: d.lines, disclaimer: d.disclaimer },
     names: trip.names ?? {},

@@ -34,6 +34,7 @@ export function useStatusText() {
       stops: (s.skips ?? [leg.toStn]).map((c) => v.names[c] ?? c).join(t('or')),
     };
     if (s.state === 'MISSED') vars.stn = v.names[v.legs[1].toStn] ?? v.legs[1].toStn;
+    if (s.unchecked) return { headline: t('state_unchecked'), line: t('line_unchecked', vars) };
     // A range like "700–760 min" is noise; show it only while it is short enough to read at a glance.
     const lineKey = (s.state === 'ON_TRACK' && s.slackHighMin < 120 ? 'line_ON_TRACK_range' : s.reason === 'CANCELLED_1' ? 'line_CANCELLED_1' : `line_${s.state}`) as Key;
     return { headline: t(`state_${s.state}` as Key, vars), line: t(lineKey, vars) };

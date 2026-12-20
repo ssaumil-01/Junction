@@ -51,7 +51,7 @@ async function start(name: string, startAt: string) {
   const trip: TripItem = {
     tripId: newTripId(), ownerTokenHash: hashToken(token), version: 1, lang: old.lang, mode: 'REPLAY', replay: { set, offsetSec }, createdAt: now.toISOString(),
     legs: old.legs, change: old.change, names: old.names, extraBufferMin: old.extraBufferMin, linkedPnr: old.linkedPnr, ticketStatus2: old.ticketStatus2,
-    status: { ...status, computedAt }, candidateState: status.state, candidateCount: 0, notifyCount: 0, tripEndsAt: old.tripEndsAt, expiresAt: Math.floor(now.getTime() / 1000) + 2 * 86_400,
+    status: { ...status, computedAt, unchecked: true }, candidateState: status.state, candidateCount: 0, notifyCount: 0, tripEndsAt: old.tripEndsAt, expiresAt: Math.floor(now.getTime() / 1000) + 2 * 86_400,
   };
   const watchUntil = new Date(Date.parse(old.tripEndsAt) + 12 * 3600_000).toISOString();
   const seed = (l: TripItem['legs'][0], legIndex: 0 | 1) => ({ trainNo: l.trainNo, runDate: l.runDate, legIndex, nextPollAt: now.toISOString(), watchUntil });

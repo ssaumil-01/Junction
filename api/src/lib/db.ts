@@ -44,7 +44,8 @@ export interface TripItem {
   extraBufferMin: 0 | 15 | 30;
   linkedPnr: 'YES' | 'NO' | 'UNSURE';
   ticketStatus2: 'CONFIRMED' | 'RAC_WL' | 'UNSURE';
-  status?: RiskResult & { computedAt: IsoUtc };
+  /** `unchecked`: worked out from the timetable only; no train has been asked about yet. */
+  status?: RiskResult & { computedAt: IsoUtc; unchecked?: true };
   candidateState?: RiskState;
   candidateCount?: number;
   lastNotifiedState?: RiskState;

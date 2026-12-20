@@ -37,7 +37,7 @@ export type TripView = {
   change: { arriveStn: string; departStn: string; sameStation: boolean; requiredTransferMin: number; mode: 'walk' | 'metro' | 'cab' };
   status: {
     state: State; stale: boolean; slackMin: number; slackLowMin: number; slackHighMin: number; reason: string; skips?: string[];
-    computedAt: string; dataAsOf?: string; source: 'RailRadar' | 'Replay';
+    computedAt: string; dataAsOf?: string; /** Timetable only: no live check yet. */ unchecked?: boolean; source: 'RailRadar' | 'Replay';
   };
   names: Record<string, string>;
   owner?: { extraBufferMin: 0 | 15 | 30; linkedPnr: TripChoices['linkedPnr']; ticketStatus2: TripChoices['ticketStatus2']; alerts: { push: boolean; email: boolean } };

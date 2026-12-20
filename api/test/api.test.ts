@@ -392,6 +392,13 @@ describe('trips', () => {
     const { tripId } = body(await route(ev('POST', '/trips', create), d));
     const live = () => provider.calls.filter((c) => c.startsWith('live:'));
 
+    // A new trip knows only the timetable: its first refresh asks at once.
+    expect(body(await route(ev('GET', `/trips/${tripId}`), d)).status.unchecked).toBe(true);
+    const checked = body(await route(ev('POST', `/trips/${tripId}/refresh`), d));
+    expect(live()).toEqual(['live:99931#2026-12-19']);
+    expect(checked.status).not.toHaveProperty('unchecked');
+    provider.calls.length = 0;
+
     now = new Date('2026-12-18T09:04:00Z');
     expect((await route(ev('POST', `/trips/${tripId}/refresh`), d)).statusCode).toBe(200);
     expect(live()).toEqual([]);
@@ -416,7 +423,7 @@ describe('trips', () => {
     const owner = { 'x-owner-token': created.ownerToken };
     const res = await route(ev('PATCH', path, { extraBufferMin: 30, linkedPnr: 'YES', lang: 'hi' }, owner), d);
     expect(res.statusCode).toBe(200);
-    expect(body(res)).toMatchObject({ lang: 'hi', owner: { extraBufferMin: 30, linkedPnr: 'YES', ticketStatus2: 'CONFIRMED' }, status: { slackMin: before - 15 } });
+    expect(body(res)).toMatchObject({ lang: 'hi', owner: { extraBufferMin: 30, linkedPnr: 'YES', ticketStatus2: 'CONFIRMED' }, status: { slackMin: before - 15, unchecked: true } });
     expect(getLive).not.toHaveBeenCalled();
     expect((await route(ev('PATCH', path, { extraBufferMin: 7 }, owner), d)).statusCode).toBe(400);
     expect((await route(ev('PATCH', path, {}, owner), d)).statusCode).toBe(400);

@@ -107,7 +107,7 @@ export async function changeTrip(d: RefreshDeps, id: string, changes: Partial<Tr
       const requiredTransferMin = Number(trip.change.baseTransferMin) + changes.extraBufferMin;
       const risk = await assess(d, { ...trip, status: { ...trip.status, requiredTransferMin } }, d.clock.now().toISOString());
       // computedAt stays: the trains were not asked again.
-      Object.assign(fields, { status: { ...risk, computedAt: trip.status.computedAt }, candidateState: risk.state, candidateCount: 0 });
+      Object.assign(fields, { status: { ...risk, computedAt: trip.status.computedAt, ...(trip.status.unchecked ? { unchecked: true } : {}) }, candidateState: risk.state, candidateCount: 0 });
     }
     if (await d.db.updateTrip(id, trip.version, fields)) return true;
   }

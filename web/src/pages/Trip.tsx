@@ -56,7 +56,7 @@ export function Trip() {
       getTrip(tripId, ownerToken(tripId), signal)
         .then(async (view) => {
           show(view); // the saved answer at once, then a live check if that answer is old
-          if (FINAL.includes(view.status.state) || Date.now() - replayMs(view) - Date.parse(view.status.computedAt) < FRESH_MS) return;
+          if (FINAL.includes(view.status.state) || (!view.status.unchecked && Date.now() - replayMs(view) - Date.parse(view.status.computedAt) < FRESH_MS)) return;
           setChecking(true);
           try {
             show(await refreshTrip(tripId, ownerToken(tripId), signal));
@@ -157,7 +157,7 @@ export function Trip() {
       <StatusCard view={v} />
 
       <div className="meta">
-        <span role="status">{checking ? t('checking_now') : t('updated', { ago, src: v.status.source })}</span>
+        <span role="status">{checking || v.status.unchecked ? t('checking_now') : t('updated', { ago, src: v.status.source })}</span>
       </div>
       {v.status.stale && !final && !checking && (
         <p className="banner" data-tone="tight">

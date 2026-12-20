@@ -192,6 +192,24 @@ describe('trip page', () => {
     expect(calls.filter((c) => c.init.method === 'POST')).toHaveLength(1);
   });
 
+  it('a brand new trip says it is checking and asks for a live check at once', async () => {
+    const at = new Date().toISOString();
+    const v = view('NOT_STARTED');
+    let answer = () => apiError(503, 'UPSTREAM_UNAVAILABLE');
+    routes[`GET /trips/${ID}`] = () => json({ ...v, status: { ...v.status, unchecked: true, computedAt: at, dataAsOf: at } });
+    routes[`POST /trips/${ID}/refresh`] = () => answer();
+    renderApp(`/t/${ID}`);
+    expect(await screen.findByRole('heading', { name: 'Checking your trains…' })).toBeTruthy();
+    await waitFor(() => expect(calls.filter((c) => c.init.method === 'POST')).toHaveLength(1));
+    expect(screen.queryByText(/^Updated/)).toBeNull(); // nothing has been asked yet, so no "Updated just now"
+    cleanup();
+
+    answer = () => json({ ...v, status: { ...v.status, state: 'ON_TRACK', computedAt: at, dataAsOf: at } });
+    renderApp(`/t/${ID}`);
+    expect(await screen.findByRole('heading', { name: 'On track' })).toBeTruthy();
+    expect(screen.getByText('Updated just now · Source: RailRadar')).toBeTruthy();
+  });
+
   it('reopening a trip never shows the old age while checking, and the home list gets the new status', async () => {
     localStorage.setItem(`cnj:owner:${ID}`, 'k'.repeat(32));
     const v = view('ON_TRACK');

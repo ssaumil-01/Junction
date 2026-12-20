@@ -16,6 +16,7 @@ const show = (v: TripView, lang: Lang = 'en') =>
   );
 
 const CASES: [State, Partial<TripView['status']>, string, string, string, string][] = [
+  ['NOT_STARTED', { unchecked: true }, '🕓', 'idle', 'Checking your trains…', 'On schedule you have 55 min to change. The first live check can take up to 5 minutes.'],
   ['NOT_STARTED', {}, '🕓', 'idle', "Watching. Trains haven't started yet.", "On schedule you have 55 min to change. We'll check again as they start."],
   ['ON_TRACK', {}, '✅', 'ok', 'On track', 'About 55 min to change at New Delhi (40–70 min).'],
   ['TIGHT', {}, '🟡', 'tight', 'Tight but likely OK', 'About 55 min to change. Be ready to move quickly.'],

@@ -78,6 +78,8 @@
   "stale": "Data is {dur} old. We'll keep trying.",
   "expected_final": "Expected at {stn}: {when}",
 
+  "state_unchecked": "Checking your trains…",
+  "line_unchecked": "On schedule you have {slack} to change. The first live check can take up to 5 minutes.",
   "state_NOT_STARTED": "Watching. Trains haven't started yet.",
   "line_NOT_STARTED": "On schedule you have {slack} to change. We'll check again as they start.",
   "state_ON_TRACK": "On track",
