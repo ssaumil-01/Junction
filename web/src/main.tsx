@@ -10,15 +10,27 @@ import './styles/base.css';
 initTheme();
 
 // Every release has its own service worker file name, so no cache in between can hand out an old one (see vite.config.ts).
-if (import.meta.env.PROD) void navigator.serviceWorker?.register(`/sw-${import.meta.env.VITE_APP_VERSION}.js`).catch(() => undefined);
+const VERSION = import.meta.env.VITE_APP_VERSION;
+const sw = navigator.serviceWorker;
+const worker = (v: string) => `/sw-${v}.js`;
+if (import.meta.env.PROD) void sw?.register(worker(VERSION)).catch(() => undefined);
 
-// Phones keep a tab open for days: when it comes back, reload if the site has moved on to another release.
-const myScript = document.querySelector('script[type="module"][src^="/assets/"]')?.getAttribute('src');
-document.addEventListener('visibilitychange', async () => {
-  if (!myScript || document.visibilityState !== 'visible') return;
+/** Is there a newer release? Its worker saves the new pages first, so the reload shows them even on slow data. */
+async function moveToLatest() {
   const page = await fetch('/', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''), () => '');
-  if (page.includes('src="/assets/') && !page.includes(myScript)) window.location.reload();
-});
+  const latest = page.match(/name="version" content="([\w-]+)"/)?.[1];
+  if (!latest || latest === VERSION) return;
+  // Never under someone's fingers: if they are typing, the next open shows the new release.
+  const reload = () => !document.activeElement?.matches('input') && window.location.reload();
+  if (!sw || sw.controller?.scriptURL.endsWith(worker(latest))) return reload();
+  sw.addEventListener('controllerchange', reload, { once: true });
+  await sw.register(worker(latest)).catch(() => undefined);
+}
+if (import.meta.env.PROD) {
+  void moveToLatest();
+  // Phones keep a tab open for days: look again when it comes back.
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void moveToLatest());
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

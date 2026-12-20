@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 // Amplify Gen 3 can't set response headers for a plain Vite site, so CSP and referrer policy ship as <meta> tags.
 // Build only: the dev server needs inline scripts for hot reload. (frame-ancestors can't be set from <meta>.)
-function securityMeta(apiUrl: string | undefined): Plugin {
+function headMeta(apiUrl: string | undefined, version: string): Plugin {
   const api = apiUrl ? new URL(apiUrl).origin : '';
   const csp = [
     "default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "font-src 'self'",
@@ -15,11 +15,12 @@ function securityMeta(apiUrl: string | undefined): Plugin {
     "base-uri 'self'", "form-action 'self'",
   ].join('; ');
   return {
-    name: 'security-meta',
+    name: 'head-meta',
     apply: 'build',
     transformIndexHtml: () => [
       { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: csp }, injectTo: 'head-prepend' },
       { tag: 'meta', attrs: { name: 'referrer', content: 'no-referrer' }, injectTo: 'head-prepend' },
+      { tag: 'meta', attrs: { name: 'version', content: version }, injectTo: 'head' }, // read by main.tsx to notice a new release
     ],
   };
 }
@@ -34,6 +35,13 @@ function appVersion(): string {
   }
 }
 
+// Releases that could not update themselves on slow data. Later ones look for a new release on every open (main.tsx).
+const STUCK_RELEASES = (
+  '779eae9 ae770e5 0b5a7e6 140178c 0cc9905 c5b6d91 b276556 7e9d7f8 402f78f 200cf83 947ebca 5c677ee ' +
+  '37be2f4 740abc9 08d9b94 0957dea f81433e 44248e4 8ad17de 1c4afd8 6409ebe 2d472ea 247e17f 500a275 ' +
+  '95fedd5'
+).split(' ');
+
 // Amplify's CDN may keep any file with a fixed name for a year, one copy per compression type, and its purge after a deploy is
 // best effort: phones kept getting last release's /sw.js (seen 19 Dec 2026). Only "/" is never cached. So each release's
 // service worker and its push code get the release in their file names, and "/" points to them.
@@ -44,11 +52,14 @@ function versionedWorker(version: string): Plugin {
     generateBundle() {
       const push = readFileSync(new URL('./public/push-sw.js', import.meta.url), 'utf8');
       this.emitFile({ type: 'asset', fileName: `push-${version}.js`, source: push });
-      // Phones from before this change still ask for /sw.js: hand them a worker that saves no pages, so their next load is current.
-      this.emitFile({
-        type: 'asset', fileName: 'sw.js',
-        source: `${push}\nself.addEventListener('install', () => self.skipWaiting());\nself.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));\n`,
-      });
+      // A phone on slow data (page slower than 3 s) was shown its saved old copy every time and never moved on (20 Dec 2026).
+      // Its browser still re-reads that release's worker in the background: hand it one that saves no pages and reloads
+      // (without waiting for the reload, which itself waits for this worker to be ready).
+      const rescue = `${push}
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim().then(() => self.clients.matchAll({ type: 'window' })).then((all) => void all.forEach((c) => c.navigate(c.url)))));
+`;
+      for (const fileName of ['sw.js', ...STUCK_RELEASES.map((v) => `sw-${v}.js`)]) this.emitFile({ type: 'asset', fileName, source: rescue });
     },
   };
 }
@@ -63,7 +74,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     define: { 'import.meta.env.VITE_APP_VERSION': JSON.stringify(version) },
     plugins: [
-      securityMeta(apiUrl),
+      headMeta(apiUrl, version),
       react(),
       versionedWorker(version),
       VitePWA({
