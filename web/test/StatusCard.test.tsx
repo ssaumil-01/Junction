@@ -22,6 +22,8 @@ const CASES: [State, Partial<TripView['status']>, string, string, string, string
   ['TIGHT', {}, 'tight', 'tight', 'Tight but likely OK', 'About 55 min to spare. Be ready to move quickly.'],
   ['AT_RISK', {}, 'warn', 'risk', 'At risk', 'Only about 55 min to spare. Train 1 is 40 min late.'],
   ['LIKELY_MISS', { slackMin: -12 }, 'miss', 'risk', "You'll probably miss train 2", "Train 1 reaches about 12 min after you'd need to. See your options below."],
+  ['LIKELY_MISS', { slackMin: 4 }, 'miss', 'risk', "You'll probably miss train 2", 'Only about 4 min to spare. Train 1 is 40 min late.'],
+  ['AT_RISK', { slackMin: -3 }, 'warn', 'risk', 'At risk', "Train 1 reaches about 3 min after you'd need to. See your options below."],
   ['MISSED', {}, 'left', 'risk', 'Train 2 has left', 'See later trains to Bhopal below.'],
   ['DONE', {}, 'done', 'ok', 'Connection done', "Have a safe journey. We'll delete this trip soon."],
   ['CANCELLED', { reason: 'CANCELLED_2' }, 'ban', 'risk', 'Train 99902 is cancelled', 'Refunds for cancelled trains are automatic. See other trains below.'],

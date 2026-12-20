@@ -34,6 +34,13 @@ describe('applyHysteresis', () => {
     expect(applyHysteresis(s1, { state: 'TIGHT', slackMin: 11 })).toEqual(at('AT_RISK'));
   });
 
+  it('a better state that is not clear yet gives the next one that is, never a stuck warning', () => {
+    const one = applyHysteresis({ state: 'LIKELY_MISS', candidateState: null, candidateCount: 0 }, { state: 'TIGHT', slackMin: 12 });
+    expect(one).toEqual({ state: 'LIKELY_MISS', candidateState: 'AT_RISK', candidateCount: 1 });
+    expect(applyHysteresis(one, { state: 'TIGHT', slackMin: 12 }).state).toBe('AT_RISK');
+    expect(applyHysteresis({ state: 'LIKELY_MISS', candidateState: null, candidateCount: 0 }, { state: 'AT_RISK', slackMin: 3 })).toEqual({ state: 'LIKELY_MISS', candidateState: null, candidateCount: 0 });
+  });
+
   it('a changed candidate restarts the count', () => {
     expect(applyHysteresis(at('LIKELY_MISS', 'AT_RISK', 1), { state: 'TIGHT', slackMin: 20 })).toEqual(at('LIKELY_MISS', 'TIGHT', 1));
   });

@@ -41,7 +41,9 @@ export function useStatusText() {
     if (s.unchecked) return { headline: t('state_unchecked'), line: t('line_unchecked', vars) };
     // A range like "700–760 min" or "-30–90 min" is noise; show it only while it can be read at a glance.
     const range = s.state === 'ON_TRACK' && s.slackLowMin >= 0 && s.slackHighMin < 120;
-    const lineKey = (range ? 'line_ON_TRACK_range' : s.reason === 'CANCELLED_1' ? 'line_CANCELLED_1' : `line_${s.state}`) as Key;
+    // The headline waits for two checks that agree; the sentence must match the minutes shown right now.
+    const sentence = s.state === 'LIKELY_MISS' && s.slackMin >= 0 ? 'AT_RISK' : (s.state === 'AT_RISK' || s.state === 'TIGHT') && s.slackMin < 0 ? 'LIKELY_MISS' : s.state;
+    const lineKey = (range ? 'line_ON_TRACK_range' : s.reason === 'CANCELLED_1' ? 'line_CANCELLED_1' : `line_${sentence}`) as Key;
     return { headline: t(`state_${s.state}` as Key, vars), line: t(lineKey, vars) };
   };
 }
