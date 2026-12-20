@@ -812,7 +812,7 @@ fieldset.card {
   gap: var(--s2) var(--s3);
 }
 .alerts-row > p:first-child {
-  flex: 1 1 9rem;
+  flex: 1 1 7.5rem;
   display: flex;
   align-items: center;
   gap: var(--s3);

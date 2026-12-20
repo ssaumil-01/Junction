@@ -6,11 +6,11 @@
 
 > Not an official Indian Railways service. Always confirm on NTES or call 139.
 
-| Type two train numbers | Get warned early | Know your refund deadline | In Hindi too |
-|---|---|---|---|
-| <img src="screens/setup.png" width="200" alt="Setup screen with two train numbers, boarding station and date"> | <img src="screens/status.png" width="200" alt="Status screen: You'll probably miss train 2, with a Replay of recorded data banner"> | <img src="screens/decide.png" width="200" alt="Decide by 8:20 pm, Mon 21 Dec, with the refund rule and its source"> | <img src="screens/status-hi.png" width="200" alt="The same status screen in Hindi"> |
+| Type two train numbers | Get warned early | See the whole change | Know your refund deadline | Hindi and dark theme |
+|---|---|---|---|---|
+| <img src="screens/setup.png" width="170" alt="Home screen with the first train number typed in and its name found"> | <img src="screens/status.png" width="170" alt="Tight but likely OK: 37 min between your trains, you need 25 min, 12 min to spare"> | <img src="screens/journey.png" width="170" alt="Journey line from Bhopal to New Delhi, the change, then the second train"> | <img src="screens/decide.png" width="170" alt="Decide by 11:40 pm, with the refund rule and its source"> | <img src="screens/status-hi.png" width="170" alt="The same status in Hindi on the dark theme"> |
 
-The second and fourth screens replay a real journey recorded on 19 Dec 2026. Replays always carry the yellow banner.
+All five screens show live trains on 20 Dec 2026.
 
 ## The problem
 
@@ -149,7 +149,7 @@ template.yaml      all backend resources
 
 ## Credits
 
-Train data: [RailRadar](https://railradar.in). Built with React, React Router, Vite, vite-plugin-pwa and web-push. Typeface: [Public Sans](web/public/fonts/OFL.txt) (SIL Open Font License).
+Train data: [RailRadar](https://railradar.in). Built with React, React Router, Vite, vite-plugin-pwa and web-push. Typeface: [Inter](web/public/fonts/OFL.txt) (SIL Open Font License).
 
 Built by [Saumil Srivastava](https://github.com/ssaumil-01) for WeMakeDevs × AWS Winter Hacks 2026.
 
