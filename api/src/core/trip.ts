@@ -83,8 +83,8 @@ export function tripView(trip: TripItem, opts: { isOwner: boolean; now: Date; al
     isOwner: opts.isOwner,
     lang: trip.lang,
     legs: [
-      { trainNo: l1.trainNo, trainName: l1.trainName, runDate: l1.runDate, fromStn: l1.boardStn, toStn: l1.toStn, schedArr: l1.schedArrChange, eta: s.eta1, delayMin: s.delay1Min, ntesUrl: NTES_URL },
-      { trainNo: l2.trainNo, trainName: l2.trainName, runDate: l2.runDate, fromStn: l2.fromStn, toStn: l2.toStn, schedDep: l2.schedDepChange, etd: s.etd2, delayMin: s.delay2Min, etaFinal: addMinutes(l2.schedArrFinal as IsoUtc, s.delay2Min), ntesUrl: NTES_URL },
+      { trainNo: l1.trainNo, trainName: l1.trainName, runDate: l1.runDate, fromStn: l1.boardStn, toStn: l1.toStn, schedDep: l1.schedDepBoard, schedArr: l1.schedArrChange, eta: s.eta1, delayMin: s.delay1Min, ntesUrl: NTES_URL },
+      { trainNo: l2.trainNo, trainName: l2.trainName, runDate: l2.runDate, fromStn: l2.fromStn, toStn: l2.toStn, schedDep: l2.schedDepChange, etd: s.etd2, delayMin: s.delay2Min, schedArr: l2.schedArrFinal, etaFinal: addMinutes(l2.schedArrFinal as IsoUtc, s.delay2Min), ntesUrl: NTES_URL },
     ],
     change: { arriveStn: ch.arriveStn, departStn: ch.departStn, sameStation: ch.sameStation, requiredTransferMin: s.requiredTransferMin, mode: ch.mode, estimated: true, estimate: ch.estimate },
     status: {

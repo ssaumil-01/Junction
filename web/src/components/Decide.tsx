@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom';
 import type { DecideBy, TripView } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { formatDur, formatWhen } from '../lib/time';
+import { Icon } from './Icon';
+import { Rich } from './Rich';
 
 export const ruleText = (l: DecideBy['lines'][number], lang: string) => (lang === 'hi' && l.textHi) || l.text;
 
@@ -27,9 +29,12 @@ export function DecideCard({ view, now }: { view: TripView; now: number }) {
   const d = view.decideBy!;
   const { title, body } = useDecideText()(d, now);
   return (
-    <section className="option" aria-label={t('decide_title')}>
-      <h2>{title ?? t('decide_title')}</h2>
-      <p>{body}</p>
+    <section className="option" data-tone="tight" aria-label={t('decide_title')}>
+      <div className="head">
+        <span className="tile" data-tone="tight"><Icon name="clock" /></span>
+        <h2>{title ?? t('decide_title')}</h2>
+      </div>
+      <p><Rich text={body} /></p>
       <Link to={`/t/${view.tripId}/decide`} className="btn btn-small">
         {t('decide_see')}
       </Link>

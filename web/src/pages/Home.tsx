@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Icon } from '../components/Icon';
 import { MyTrips } from '../components/MyTrips';
 import { PnrPaste } from '../components/PnrPaste';
+import { Rich } from '../components/Rich';
 import { StationField } from '../components/StationField';
 import { TrainField } from '../components/TrainField';
 import { ApiErr, previewConnection, type Train } from '../lib/api';
@@ -14,6 +16,21 @@ type FieldErrors = Partial<Record<'board' | 'alight', string>>;
 
 const namesOf = (...trains: (Train | undefined)[]) =>
   Object.fromEntries(trains.flatMap((tr) => tr?.stops ?? []).map((s) => [s.code, s.name]));
+
+/** Two tracks meeting at a station: what the app watches. */
+function Tracks() {
+  return (
+    <svg className="hero-art" viewBox="0 0 328 72" fill="none" aria-hidden="true">
+      <path d="M0 16h92c34 0 34 20 68 20h168M0 56h92c34 0 34-20 68-20" stroke="#c9d6ea" strokeOpacity=".3" strokeWidth="14" strokeDasharray="3 9" />
+      <path d="M0 16h92c34 0 34 20 68 20h168" stroke="#5fd9c3" strokeWidth="4" />
+      <path d="M0 56h92c34 0 34-20 68-20" stroke="#fff" strokeWidth="4" />
+      <circle cx="164" cy="36" r="10" fill="#12294f" stroke="#fff" strokeWidth="4" />
+      <path d="M18 44h50c10 0 16 6 18 12 0 5-3 8-8 8H18a4 4 0 0 1-4-4V48a4 4 0 0 1 4-4z" fill="#fff" />
+      <path d="M228 24h50c10 0 16 6 18 12 0 5-3 8-8 8h-60a4 4 0 0 1-4-4V28a4 4 0 0 1 4-4z" fill="#5fd9c3" />
+      <path d="M22 50h8M36 50h8M50 50h8M66 50h8M232 30h8M246 30h8M260 30h8M276 30h8" stroke="#12294f" strokeWidth="5" />
+    </svg>
+  );
+}
 
 export function Home() {
   const { t, lang } = useI18n();
@@ -77,26 +94,44 @@ export function Home() {
 
   return (
     <>
-      <h1 className="hero">{t('hero')}</h1>
+      <section className="hero">
+        <div className="hero-in">
+          <h1>{t('hero')}</h1>
+          <p>
+            <Rich text={t('hero_sub')} />
+          </p>
+          <Tracks />
+        </div>
+      </section>
       <MyTrips />
 
       <form className="setup" onSubmit={submit} noValidate>
+        <div className="pair">
         <fieldset className="card">
-          <legend>{t('step1')}</legend>
+          <legend>
+            <span className="tile"><Icon name="train" /></span>
+            {t('step1')}
+          </legend>
           <TrainField id="train1" label="f_train1" value={d.train1} train={d.t1} onValue={(v) => edit({ train1: v })} onTrain={(tr) => edit({ t1: tr })} />
           {d.t1 && (
             <>
               <StationField id="board" label="f_board" stops={d.t1.stops.filter((s) => s.dep)} value={d.board} onPick={(board) => edit({ board })} error={fieldErrors.board} />
               <div className="field">
                 <label htmlFor="date">{t('f_date')}</label>
-                <input id="date" type="date" value={d.date} min={addDays(today, -1)} max={addDays(today, 120)} onChange={(e) => edit({ date: e.target.value })} />
+                <div className="box">
+                  <Icon name="calendar" />
+                  <input id="date" type="date" value={d.date} min={addDays(today, -1)} max={addDays(today, 120)} onChange={(e) => edit({ date: e.target.value })} />
+                </div>
               </div>
             </>
           )}
         </fieldset>
 
         <fieldset className="card">
-          <legend>{t('step2')}</legend>
+          <legend>
+            <span className="tile"><Icon name="change" /></span>
+            {t('step2')}
+          </legend>
           <TrainField
             id="train2"
             label="f_train2"
@@ -110,6 +145,7 @@ export function Home() {
             <StationField id="alight" label="f_alight" stops={d.t2.stops.filter((s) => s.arr)} value={d.alight} onPick={(alight) => edit({ alight })} error={fieldErrors.alight} />
           )}
         </fieldset>
+        </div>
 
         {formError && (
           <div className="alert" ref={errorRef} tabIndex={-1} role="alert">

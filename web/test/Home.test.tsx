@@ -35,6 +35,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// "Updated just now, 5:20 pm · Source: RailRadar"
+const UPDATED = /^Updated just now, \d+:\d\d\s[ap]m · Source: RailRadar$/;
+
 const renderApp = (path = '/', lang: Lang = 'en') =>
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -177,7 +180,7 @@ describe('trip page', () => {
     expect(window.location.hash).toBe('');
     expect(localStorage.getItem(`cnj:owner:${ID}`)).toBe('k'.repeat(32));
     expect((calls[0]!.init.headers as Record<string, string>)['x-owner-token']).toBe('k'.repeat(32));
-    expect(screen.getByText('Updated just now · Source: RailRadar', { exact: false })).toBeTruthy();
+    expect(screen.getByText(UPDATED)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Check 99901 on NTES' }).getAttribute('href')).toBe('https://enquiry.indianrail.gov.in/mntes/');
     expect(screen.getByText('Type 99901 in the search box.')).toBeTruthy();
   });
@@ -188,7 +191,7 @@ describe('trip page', () => {
     routes[`GET /trips/${ID}`] = () => json({ ...v, status: { ...v.status, computedAt: at(6), dataAsOf: at(700) } });
     routes[`POST /trips/${ID}/refresh`] = () => json({ ...v, status: { ...v.status, state: 'TIGHT', computedAt: at(0), dataAsOf: at(0) } });
     renderApp(`/t/${ID}`);
-    expect(await screen.findByText('Updated just now · Source: RailRadar')).toBeTruthy();
+    expect(await screen.findByText(UPDATED)).toBeTruthy();
     expect(calls.filter((c) => c.init.method === 'POST')).toHaveLength(1);
   });
 
@@ -207,7 +210,7 @@ describe('trip page', () => {
     answer = () => json({ ...v, status: { ...v.status, state: 'ON_TRACK', computedAt: at, dataAsOf: at } });
     renderApp(`/t/${ID}`);
     expect(await screen.findByRole('heading', { name: 'On track' })).toBeTruthy();
-    expect(screen.getByText('Updated just now · Source: RailRadar')).toBeTruthy();
+    expect(screen.getByText(UPDATED)).toBeTruthy();
   });
 
   it('reopening a trip never shows the old age while checking, and the home list gets the new status', async () => {
@@ -222,7 +225,7 @@ describe('trip page', () => {
     renderApp(`/t/${ID}`);
     expect(screen.getByText('Checking the trains now…')).toBeTruthy();
     expect(screen.queryByText(/11 hr/)).toBeNull();
-    expect(await screen.findByText('Updated just now · Source: RailRadar')).toBeTruthy();
+    expect(await screen.findByText(UPDATED)).toBeTruthy();
     cleanup();
 
     localStorage.setItem(`cnj:view:${ID}`, JSON.stringify({ ...v, legs }));
@@ -321,6 +324,44 @@ describe('home', () => {
     const link = screen.getByRole('link', { name: /99901 → 99902/ });
     expect(link.getAttribute('href')).toBe('/t/TRIPaaaaaaaaaaaaaaaaa');
     expect(link.textContent).toContain('At risk');
+  });
+
+  it('all trips: search, filter, and delete with Undo', async () => {
+    const save = (id: string, v: ReturnType<typeof view>) => {
+      localStorage.setItem(`cnj:owner:${id}`, 'k'.repeat(32));
+      localStorage.setItem(`cnj:view:${id}`, JSON.stringify({ ...v, tripId: id }));
+    };
+    const soon = view('ON_TRACK').legs.map((l) => ({ ...l, trainNo: l.trainNo.replace('999', '888') })) as ReturnType<typeof view>['legs'];
+    soon[1].etaFinal = new Date().toISOString();
+    const legs = view().legs;
+    legs[1].etaFinal = new Date().toISOString();
+    save('LIVEaaaaaaaaaaaaaaaaa', view('ON_TRACK', { legs: soon }));
+    save('DONEaaaaaaaaaaaaaaaaa', view('DONE', { legs }));
+    routes['GET /trips/LIVEaaaaaaaaaaaaaaaaa'] = () => json(view('ON_TRACK', { tripId: 'LIVEaaaaaaaaaaaaaaaaa', legs: soon }));
+    renderApp('/trips');
+    const links = () => screen.queryAllByRole('link', { name: / → / }).map((l) => l.querySelector('strong')!.textContent);
+    expect(links()).toEqual(['88801 → 88802', '99901 → 99902']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Ended' }));
+    expect(links()).toEqual(['99901 → 99902']);
+    fireEvent.click(screen.getByRole('radio', { name: 'All' }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'lucknow 888' } });
+    expect(links()).toEqual(['88801 → 88802']);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'mumbai' } });
+    expect(screen.getByText('No trips match. Try another train or station.')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete trip 99901 → 99902' }));
+    expect(links()).toEqual(['88801 → 88802']);
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(links()).toEqual(['88801 → 88802', '99901 → 99902']);
+  });
+
+  it('the theme button switches the colours and remembers the choice', () => {
+    renderApp();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to dark colours' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(localStorage.getItem('cnj.theme')).toBe('dark');
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to light colours' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
   });
 
   it('switches to Hindi and sets the page language', () => {

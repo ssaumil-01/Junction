@@ -11,12 +11,12 @@ const GROUPS = [
 ];
 
 /** The three questions about the journey, as chips: asked once at setup (S3), and again when the owner edits (S5). */
-export function Questions({ values, onChange }: { values: Answers; onChange: (change: Partial<Answers>) => void }) {
+export function Questions({ values, onChange, cards }: { values: Answers; onChange: (change: Partial<Answers>) => void; cards?: boolean }) {
   const { t } = useI18n();
   return (
     <>
       {GROUPS.map((g) => (
-        <fieldset key={g.key} className="chips">
+        <fieldset key={g.key} className={cards ? 'chips card' : 'chips'}>
           <legend>{t(g.q)}</legend>
           {g.help && <p className="hint">{t(g.help)}</p>}
           <div className="chip-row">

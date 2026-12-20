@@ -4,6 +4,7 @@ import { useI18n } from '../lib/i18n';
 import { disablePush, enablePush } from '../lib/push';
 import { ownerToken } from '../lib/store';
 import { useErrorText } from '../lib/ui';
+import { Icon } from './Icon';
 
 /** S5 owner control "Alerts: On/Off" (APP_FLOW), always shown while the trip is live. */
 export function AlertsSwitch({ tripId, on, onChanged }: { tripId: string; on: boolean; onChanged: () => void }) {
@@ -34,7 +35,10 @@ export function AlertsSwitch({ tripId, on, onChanged }: { tripId: string; on: bo
 
   return (
     <div className="alerts-row" data-on={on}>
-      <p role="status">{t(on ? 'alerts_on' : 'alerts_off')}</p>
+      <p>
+        <Icon name="bell" />
+        <span role="status">{t(on ? 'alerts_on' : 'alerts_off')}</span>
+      </p>
       <button type="button" className="btn btn-small" onClick={toggle} disabled={busy} aria-busy={busy || undefined}>
         {t(on ? 'alerts_turn_off' : 'alerts_turn_on')}
       </button>

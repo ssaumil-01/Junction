@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { flushSync } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useI18n } from './i18n';
+import { flushDeletes, markDelete, unmarkDelete } from './store';
 
 type Toast = { text: string; action?: { label: string; run: () => void }; ms: number };
 const ToastCtx = createContext<(t: Toast) => void>(() => {});
@@ -44,6 +45,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 export const useToast = () => useContext(ToastCtx);
+
+const UNDO_MS = 5_000;
+
+/** Deletes a trip for good, after 5 s to change your mind. */
+export function useDeleteTrip() {
+  const { t } = useI18n();
+  const toast = useToast();
+  return (id: string) => {
+    markDelete(id);
+    const timer = setTimeout(() => void flushDeletes(), UNDO_MS);
+    toast({ text: t('toast_deleted'), ms: UNDO_MS, action: { label: t('undo'), run: () => (clearTimeout(timer), unmarkDelete(id)) } });
+  };
+}
 
 /** navigate() inside a View Transition where the browser has one and motion is welcome. */
 export function useGo() {

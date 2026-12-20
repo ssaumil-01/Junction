@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiErr, getTrain, type Train } from '../lib/api';
 import { useI18n, type Key } from '../lib/i18n';
 import { useErrorText } from '../lib/ui';
+import { Icon } from './Icon';
 
 type Props = {
   id: string;
@@ -57,6 +58,8 @@ export function TrainField({ id, label, value, train, onValue, onTrain, error }:
   return (
     <div className="field">
       <label htmlFor={id}>{t(label)}</label>
+      <div className="box">
+      <Icon name="train" />
       <input
         id={id}
         type="text"
@@ -71,8 +74,9 @@ export function TrainField({ id, label, value, train, onValue, onTrain, error }:
         onChange={(e) => onValue(e.target.value.replace(/\D/g, '').slice(0, 5))}
         onBlur={() => setTouched(true)}
       />
+      </div>
       <p id={`${id}-msg`} className={msg ? 'error' : ok ? 'found' : 'hint'} aria-live="polite">
-        {msg ?? (ok ? <><span aria-hidden="true">✓ </span>{t('train_found', { no: train.trainNo, name: train.trainName })}</> : check.kind === 'checking' ? t('train_checking', { no: value }) : null)}
+        {msg ?? (ok ? <><Icon name="check" /><span>{t('train_found', { no: train.trainNo, name: train.trainName })}</span></> : check.kind === 'checking' ? t('train_checking', { no: value }) : null)}
         {msg && check.kind === 'error' && check.retry && !error && (
           <button type="button" className="link" onClick={() => setAttempt((n) => n + 1)}>
             {t('retry')}

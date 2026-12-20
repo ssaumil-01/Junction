@@ -4,6 +4,7 @@ import type { Draft } from '../lib/draft';
 import { useI18n, type Key } from '../lib/i18n';
 import { formatDate } from '../lib/time';
 import { useErrorText } from '../lib/ui';
+import { Icon } from './Icon';
 
 /** One PNR box. The number lives only here: never in the saved draft, a URL or storage. */
 function PnrField({ id, label, onFound }: { id: string; label: Key; onFound: (p: PnrInfo) => void }) {
@@ -58,7 +59,10 @@ export function PnrPaste({ onFill }: { onFill: (p: Partial<Draft>) => void }) {
   const { t } = useI18n();
   return (
     <details className="edit">
-      <summary>{t('pnr_open')}</summary>
+      <summary>
+        <Icon name="ticket" />
+        {t('pnr_open')}
+      </summary>
       <p className="hint">{t('pnr_help')}</p>
       <PnrField id="pnr1" label="pnr_1" onFound={(p) => onFill({ train1: p.trainNo, board: p.boardStn, date: p.journeyDate })} />
       <PnrField id="pnr2" label="pnr_2" onFound={(p) => onFill({ train2: p.trainNo, alight: p.toStn, ...(p.ticketStatus ? { ticketStatus2: p.ticketStatus } : {}) })} />

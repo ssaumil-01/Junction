@@ -5,19 +5,19 @@ import { BatteryTip } from '../components/BatteryTip';
 import { DecideCard } from '../components/Decide';
 import { EditTrip } from '../components/EditTrip';
 import { EmailAlerts } from '../components/EmailAlerts';
+import { Icon } from '../components/Icon';
 import { PlanBPreview } from '../components/PlanB';
 import { ShareTrip } from '../components/ShareTrip';
 import { StatusCard } from '../components/StatusCard';
 import { Timeline } from '../components/Timeline';
 import { ApiErr, FINAL, getTrip, patchTrip, refreshTrip, replayMs, type State, type TripView } from '../lib/api';
 import { useI18n } from '../lib/i18n';
-import { cacheView, cachedView, flushDeletes, forgetTrip, markDelete, ownerToken, saveOwner, unmarkDelete } from '../lib/store';
-import { formatDate, formatDur, formatWhen } from '../lib/time';
-import { stn, useGo, useToast } from '../lib/ui';
+import { cacheView, cachedView, forgetTrip, ownerToken, saveOwner } from '../lib/store';
+import { formatDate, formatDur, formatTime, formatWhen } from '../lib/time';
+import { stn, useDeleteTrip, useGo } from '../lib/ui';
 
 const POLL_MS = 60_000;
 const FRESH_MS = 5 * 60_000; // the server checks the trains again at most this often
-const UNDO_MS = 5_000;
 const IN_DANGER: State[] = ['AT_RISK', 'LIKELY_MISS', 'MISSED', 'CANCELLED', 'DIVERTED'];
 // In these states the traveller is probably not on train 2, so its arrival time would mislead the family.
 const NO_ARRIVAL: State[] = ['LIKELY_MISS', 'MISSED', 'CANCELLED', 'DIVERTED'];
@@ -37,7 +37,7 @@ export function Trip() {
   const { tripId = '' } = useParams();
   const { t, lang } = useI18n();
   const go = useGo();
-  const toast = useToast();
+  const remove = useDeleteTrip();
   const [load, setLoad] = useState<Load>(() => {
     takeTokenFromHash(tripId);
     return { view: cachedView(tripId), gone: false, offline: false };
@@ -141,12 +141,7 @@ export function Trip() {
   // With train 1 cancelled the traveller may never reach the change, so later trains from there don't help.
   const planB = IN_DANGER.includes(state) && reason !== 'CANCELLED_1';
 
-  function stopWatching() {
-    markDelete(tripId);
-    go('/');
-    const timer = setTimeout(() => void flushDeletes(), UNDO_MS);
-    toast({ text: t('toast_deleted'), ms: UNDO_MS, action: { label: t('undo'), run: () => (clearTimeout(timer), unmarkDelete(tripId)) } });
-  }
+  const updated = checking || v.status.unchecked ? t('checking_now') : t('updated', { ago, time: formatTime(new Date(asOf).toISOString(), lang), src: v.status.source });
 
   return (
     <>
@@ -154,46 +149,55 @@ export function Trip() {
       {!v.isOwner && <p className="banner">{t('family_banner')}</p>}
       {load.offline && <p className="banner" data-tone="tight">{t('offline_banner')}</p>}
 
-      <StatusCard view={v} />
+      <div className="cols">
+        <div className="col">
+          <StatusCard view={v} />
+          <div className="meta">
+            <Icon name="clock" />
+            <span role="status">{updated}</span>
+          </div>
+          {v.status.stale && !final && !checking && (
+            <p className="banner" data-tone="tight">
+              {t('stale', { dur: formatDur(ageMin, lang) })}
+            </p>
+          )}
 
-      <div className="meta">
-        <span role="status">{checking || v.status.unchecked ? t('checking_now') : t('updated', { ago, src: v.status.source })}</span>
+          {decide && <DecideCard view={v} now={now} />}
+          {planB && <PlanBPreview key={state} view={v} now={now} />}
+          {v.owner && !final && (
+            <section className="panel">
+              <AlertsSwitch tripId={tripId} on={v.owner.alerts.push} onChanged={() => void refresh()} />
+              <EmailAlerts tripId={tripId} on={v.owner.alerts.email} onChanged={() => void refresh()} />
+            </section>
+          )}
+          {v.owner?.alerts.push && !final && <BatteryTip />}
+          {!v.isOwner && !NO_ARRIVAL.includes(state) && (
+            <p className="final-eta">
+              {t('expected_final', { stn: stn(v.legs[1].toStn, v.names), when: formatWhen(v.legs[1].etaFinal, lang, new Date(now)) })}
+            </p>
+          )}
+        </div>
+
+        <div className="col">
+          <Timeline view={v} now={now} />
+          {v.decideBy && !decide && (v.isOwner ? state !== 'DONE' : IN_DANGER.includes(state)) && (
+            <Link to={`/t/${tripId}/decide`} className="btn btn-quiet">
+              <Icon name="ticket" />
+              {t(IN_DANGER.includes(state) ? 'decide_see' : 'decide_link')}
+            </Link>
+          )}
+          {v.isOwner && (
+            <section className="owner">
+              {v.owner && !final && <EditTrip tripId={tripId} owner={v.owner} onChanged={show} />}
+              {!final && <ShareTrip tripId={tripId} />}
+              <button type="button" className="btn btn-quiet" onClick={() => (remove(tripId), go('/'))}>
+                <Icon name="stop" />
+                {t('stop_btn')}
+              </button>
+            </section>
+          )}
+        </div>
       </div>
-      {v.status.stale && !final && !checking && (
-        <p className="banner" data-tone="tight">
-          {t('stale', { dur: formatDur(ageMin, lang) })}
-        </p>
-      )}
-
-      {decide && <DecideCard view={v} now={now} />}
-      {planB && <PlanBPreview key={state} view={v} now={now} />}
-      {v.decideBy && !decide && (v.isOwner ? state !== 'DONE' : IN_DANGER.includes(state)) && (
-        <Link to={`/t/${tripId}/decide`} className="link">
-          {t(IN_DANGER.includes(state) ? 'decide_see' : 'decide_link')}
-        </Link>
-      )}
-
-      {v.owner && !final && <AlertsSwitch tripId={tripId} on={v.owner.alerts.push} onChanged={() => void refresh()} />}
-      {v.owner?.alerts.push && !final && <BatteryTip />}
-      {v.owner && !final && <EmailAlerts tripId={tripId} on={v.owner.alerts.email} onChanged={() => void refresh()} />}
-
-      {!v.isOwner && !NO_ARRIVAL.includes(state) && (
-        <p className="final-eta">
-          {t('expected_final', { stn: stn(v.legs[1].toStn, v.names), when: formatWhen(v.legs[1].etaFinal, lang, new Date(now)) })}
-        </p>
-      )}
-
-      <Timeline view={v} now={now} />
-
-      {v.isOwner && (
-        <section className="owner">
-          {v.owner && !final && <EditTrip tripId={tripId} owner={v.owner} onChanged={show} />}
-          {!final && <ShareTrip tripId={tripId} />}
-          <button type="button" className="btn btn-quiet" onClick={stopWatching}>
-            {t('stop_btn')}
-          </button>
-        </section>
-      )}
     </>
   );
 }

@@ -3,6 +3,7 @@ import { ApiErr, call } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { ownerToken } from '../lib/store';
 import { useErrorText, useToast } from '../lib/ui';
+import { Icon } from './Icon';
 
 /** Optional emails next to phone alerts (APP_FLOW S4/S5): a quiet link that opens one field, or "on" with a stop button. */
 export function EmailAlerts({ tripId, on, onChanged }: { tripId: string; on: boolean; onChanged: () => void }) {
@@ -32,8 +33,11 @@ export function EmailAlerts({ tripId, on, onChanged }: { tripId: string; on: boo
 
   if (on) {
     return (
-      <div className="alerts-row">
-        <p role="status">{t('email_on')}</p>
+      <div className="alerts-row" data-on="true">
+        <p>
+          <Icon name="mail" />
+          <span role="status">{t('email_on')}</span>
+        </p>
         <button type="button" className="btn btn-small" onClick={() => save('DELETE')} disabled={busy}>
           {t('email_stop')}
         </button>
@@ -45,6 +49,7 @@ export function EmailAlerts({ tripId, on, onChanged }: { tripId: string; on: boo
     return (
       <div className="email-alerts">
         <button type="button" className="link" onClick={() => setOpen(true)}>
+          <Icon name="mail" />
           {t('email_add')}
         </button>
       </div>

@@ -1,46 +1,21 @@
-// Dev-only page (/dev/tokens) to review the design system. Not included in production builds.
-// Sample content only: these are not real trains.
-const STATES = [
-  { tone: 'idle', icon: '🕓', head: "Watching. Trains haven't started yet.", line: 'On schedule you have 85 min to change.' },
-  { tone: 'ok', icon: '✅', head: 'On track', line: 'About 62 min to change at New Delhi (40–80 min).' },
-  { tone: 'tight', icon: '🟡', head: 'Tight but likely OK', line: 'About 18 min to change. Be ready to move quickly.' },
-  { tone: 'risk', icon: '⚠️', head: 'At risk', line: 'Only about 6 min to change. Train 1 is 2 h 10 min late.' },
-  { tone: 'risk', icon: '❌', head: "You'll probably miss train 2", line: "Train 1 reaches about 25 min after you'd need to. See your options below." },
-] as const;
+import { StatusCard } from '../components/StatusCard';
+import type { State, TripView } from '../lib/api';
 
-export function Tokens() {
-  return (
-    <>
-      <h1>Design tokens (sample)</h1>
-      {STATES.map((s) => (
-        <div key={s.head} className="status" data-tone={s.tone} role="status">
-          <span className="icon" aria-hidden="true">
-            {s.icon}
-          </span>
-          <h2>{s.head}</h2>
-          <p>{s.line}</p>
-        </div>
-      ))}
-      <div className="field">
-        <label htmlFor="t1">First train number</label>
-        <input id="t1" inputMode="numeric" placeholder="e.g. 12430" aria-describedby="t1-err" />
-        <p id="t1-err" className="error">
-          Train numbers have 5 digits.
-        </p>
-      </div>
-      <button className="btn btn-main" type="button">
-        Find my connection
-      </button>
-      <button className="btn btn-main" type="button" disabled>
-        Find my connection
-      </button>
-      <button className="btn" type="button">
-        Check on NTES
-      </button>
-      <div className="card">
-        <h2>Card</h2>
-        <p className="meta">Updated 3 min ago · Source: RailRadar</p>
-      </div>
-    </>
-  );
-}
+// Dev-only page (/dev/tokens) to review every status at once. Not included in production builds.
+// Sample content only: these are not real trains.
+const ntesUrl = 'https://enquiry.indianrail.gov.in/mntes/';
+const at = '2026-12-19T02:30:00Z';
+const sample = (state: State, slackMin: number): TripView => ({
+  tripId: state, isOwner: false, names: { NDLS: 'New Delhi' }, replay: false,
+  legs: [
+    { trainNo: '99901', trainName: 'Sample One', runDate: '2026-12-18', fromStn: 'LKO', toStn: 'NDLS', schedArr: at, eta: at, delayMin: 40, ntesUrl },
+    { trainNo: '99902', trainName: 'Sample Two', runDate: '2026-12-19', fromStn: 'NDLS', toStn: 'BPL', schedDep: at, etd: at, delayMin: 0, etaFinal: at, ntesUrl },
+  ],
+  change: { arriveStn: 'NDLS', departStn: 'NDLS', sameStation: true, requiredTransferMin: 25, mode: 'walk' },
+  status: { state, stale: false, slackMin, slackLowMin: slackMin - 20, slackHighMin: slackMin + 20, reason: '', computedAt: at, source: 'Replay' },
+});
+const STATES: [State, number][] = [
+  ['NOT_STARTED', 85], ['ON_TRACK', 62], ['TIGHT', 18], ['AT_RISK', 6], ['LIKELY_MISS', -15], ['LIKELY_MISS', -60], ['MISSED', 0], ['DONE', 0], ['CANCELLED', 0], ['DIVERTED', 0], ['RESCHEDULED', 70],
+];
+
+export const Tokens = () => <>{STATES.map(([s, n]) => <StatusCard key={s + n} view={sample(s, n)} />)}</>;

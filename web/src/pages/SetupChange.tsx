@@ -1,4 +1,5 @@
 import { Navigate } from 'react-router-dom';
+import { Icon } from '../components/Icon';
 import { useDraft } from '../lib/draft';
 import { useI18n, type Key } from '../lib/i18n';
 import { formatDur, formatWhen } from '../lib/time';
@@ -28,14 +29,18 @@ export function SetupChange() {
                 go('/setup/options');
               }}
             >
+              <span className="tile"><Icon name={o.sameStation || o.mode === 'walk' ? 'walk' : o.mode === 'cab' ? 'cab' : 'train'} /></span>
+              <span>
               <strong>
                 {o.sameStation
                   ? t('change_same', { stn: stn(o.arriveStn, names) })
                   : t('change_city', { a: stn(o.arriveStn, names), b: stn(o.departStn, names) })}
               </strong>
               {!o.sameStation && <span>{t('change_move', { min: o.baseTransferMin, mode: t(`mode_${o.mode}` as Key) })}</span>}
-              <span>{t('change_slack', { dur: formatDur(o.schedSlackMin, lang) })}</span>
+              <span>{t('change_slack', { dur: formatDur(o.baseTransferMin + o.schedSlackMin, lang) })}</span>
               <span className="hint">{t('change_leaves', { when: formatWhen(o.schedDepChange, lang) })}</span>
+              </span>
+              <Icon name="next" />
             </button>
           </li>
         ))}

@@ -1,5 +1,6 @@
 import { useI18n } from '../lib/i18n';
 import { useToast } from '../lib/ui';
+import { Icon } from './Icon';
 
 /** Sends the read-only link through the phone's share sheet, or copies it. Built from the id alone, so the owner key can never be in it. */
 export function ShareTrip({ tripId }: { tripId: string }) {
@@ -17,6 +18,7 @@ export function ShareTrip({ tripId }: { tripId: string }) {
   }
   return (
     <button type="button" className="btn btn-wide" onClick={share}>
+      <Icon name="share" />
       {t('share_btn')}
     </button>
   );

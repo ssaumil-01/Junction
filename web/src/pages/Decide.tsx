@@ -1,5 +1,7 @@
 import { Navigate, useParams } from 'react-router-dom';
 import { ruleText, useDecideText } from '../components/Decide';
+import { Icon } from '../components/Icon';
+import { Rich } from '../components/Rich';
 import type { DecideBy } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { formatDate } from '../lib/time';
@@ -32,16 +34,22 @@ export function Decide() {
   return (
     <>
       <h1>{t('decide_title')}</h1>
-      <section className="option decide-main">
-        {title && <h2>{title}</h2>}
-        <p>{body}</p>
+      <section className="option" data-tone="tight">
+        {title && (
+          <div className="head">
+            <span className="tile" data-tone="tight"><Icon name="clock" /></span>
+            <h2>{title}</h2>
+          </div>
+        )}
+        <p><Rich text={body} /></p>
         {title && <p className="hint">{t('decide_basis', { stn: stn(view.legs[1].fromStn, view.names) })}</p>}
         {own && source(own)}
       </section>
       <a className="btn btn-main" href={IRCTC} target="_blank" rel="noopener noreferrer">
         {t('decide_irctc')}
+        <Icon name="external" />
       </a>
-      <section className="rules" aria-labelledby="rules">
+      <section className="rules option" aria-labelledby="rules">
         <h2 id="rules">{t('decide_know')}</h2>
         <ul>
           {d.lines.filter((l) => l !== own).map((l) => (

@@ -3,8 +3,11 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { I18nProvider } from './lib/i18n';
+import { initTheme } from './lib/theme';
 import './styles/tokens.css';
 import './styles/base.css';
+
+initTheme();
 
 // Every release has its own service worker file name, so no cache in between can hand out an old one (see vite.config.ts).
 if (import.meta.env.PROD) void navigator.serviceWorker?.register(`/sw-${import.meta.env.VITE_APP_VERSION}.js`).catch(() => undefined);

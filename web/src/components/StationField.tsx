@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Stop } from '../lib/api';
 import { findStations } from '../lib/findStations';
 import { useI18n, type Key } from '../lib/i18n';
+import { Icon } from './Icon';
 
 type Props = { id: string; label: Key; stops: Stop[]; value: string; onPick: (code: string) => void; error?: string };
 
@@ -47,6 +48,8 @@ export function StationField({ id, label, stops, value, onPick, error }: Props) 
   return (
     <div className="field">
       <label htmlFor={id}>{t(label)}</label>
+      <div className="box">
+      <Icon name="pin" />
       <input
         id={id}
         ref={input}
@@ -78,6 +81,7 @@ export function StationField({ id, label, stops, value, onPick, error }: Props) 
           setOpen(false);
         }}
       />
+      </div>
       {open && found.stops.length > 0 && (
         <ul id={`${id}-list`} ref={list} className="station-list" role="listbox" aria-label={t(label)} onMouseDown={(e) => e.preventDefault()}>
           {found.stops.map((s, i) => (
@@ -93,6 +97,7 @@ export function StationField({ id, label, stops, value, onPick, error }: Props) 
               }}
             >
               {nameOf(s)}
+              {s.code === value && <Icon name="check" />}
             </li>
           ))}
         </ul>

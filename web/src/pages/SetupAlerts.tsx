@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { EmailAlerts } from '../components/EmailAlerts';
+import { Icon } from '../components/Icon';
+import { Rich } from '../components/Rich';
 import { ApiErr } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { enablePush, type PushResult } from '../lib/push';
@@ -40,8 +42,13 @@ export function SetupAlerts() {
 
   return (
     <>
-      <h1>{t('alerts_title')}</h1>
-      <p>{t('alerts_text')}</p>
+      <section className="option">
+        <div className="head">
+          <span className="tile"><Icon name="bell" /></span>
+          <h1>{t('alerts_title')}</h1>
+        </div>
+        <p><Rich text={t('alerts_text')} /></p>
+      </section>
       {result && (
         <p className="alert" role="alert">
           {t(result === 'denied' ? 'alerts_blocked' : 'alerts_unsupported')}

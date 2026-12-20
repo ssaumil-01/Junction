@@ -72,7 +72,7 @@ describe('turn on alerts (S4)', () => {
     const post = calls.find((c) => c.key === `POST /trips/${ID}/push`)!;
     expect(JSON.parse(String(post.init.body))).toEqual(sub.toJSON());
     expect((post.init.headers as Record<string, string>)['x-owner-token']).toBe(TOKEN);
-    expect(screen.getAllByText('Alerts are on for this trip.').length).toBeGreaterThan(0); // toast + switch
+    expect(screen.getAllByText('Alerts are on').length).toBeGreaterThan(0); // toast + switch
   });
 
   it('explains how to unblock when permission is refused, and still offers the status', async () => {

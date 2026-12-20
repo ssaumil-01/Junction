@@ -51,7 +51,7 @@ export function SetupOptions() {
   return (
     <>
       <h1>{t('options_title')}</h1>
-      <Questions values={d} onChange={update} />
+      <Questions values={d} onChange={update} cards />
       {error && (
         <p className="alert" ref={errorRef} tabIndex={-1} role="alert">
           {error}

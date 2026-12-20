@@ -1,44 +1,55 @@
-/* Junction design tokens. Every text/background pair below is checked at >= 4.5:1 (most >= 7:1). */
+/* Junction design tokens. Text/background pairs are checked at >= 4.5:1 in both themes (test/contrast.test.ts). */
 @font-face {
-  font-family: 'Public Sans';
+  font-family: 'Inter';
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
-  src: url('/fonts/public-sans.woff2') format('woff2');
+  src: url('/fonts/inter.woff2') format('woff2');
 }
 
 :root {
+  color-scheme: light;
   /* Base */
+  --bg: #f3f5f9;
   --paper: #ffffff;
-  --surface: #f3f5f8;
-  --ink: #15181d; /* 17.8:1 on paper */
-  --muted: #4a5160; /* 8.0:1 on paper, 7.3:1 on surface */
-  --line: #6b7280; /* 4.8:1, for input borders */
-  --hairline: #d5d9e0; /* decorative dividers only */
-  --primary: #14407a; /* white on it 10.3:1 */
-  --primary-press: #0e2f5c;
+  --surface: #edf1f7;
+  --ink: #101c33;
+  --muted: #4a586e;
+  --line: #6b7a90; /* input borders, 3:1 or more */
+  --hairline: #d9e0ea; /* decorative edges only */
+  --primary: #12294f;
+  --primary-press: #0b1c39;
   --on-primary: #ffffff;
-  --focus: #14407a;
+  --accent: #0b7a6b;
+  --focus: #0b7a6b;
 
-  /* Status: background + text (+ mark for icons/borders on paper). Meaning is always also in words and icon. */
-  --ok-bg: #e2f3e7;
-  --ok-ink: #0a5c2a; /* 7.1:1 on ok-bg */
-  --tight-bg: #fff0c7;
-  --tight-ink: #6b4100; /* 7.8:1 on tight-bg */
-  --tight-mark: #8a5600;
-  --risk-bg: #fde3df;
-  --risk-ink: #9c1409; /* 6.8:1 on risk-bg */
-  --idle-bg: #e9ecf0;
-  --idle-ink: #363c48; /* 9.3:1 on idle-bg */
+  /* Header and opening band: deep navy in both themes. */
+  --header: #12294f;
+  --on-header: #ffffff;
+  --header-soft: #c9d6ea;
+  --header-accent: #5fd9c3;
+
+  /* Status: background + text. Meaning is always also in words and in the icon. */
+  --ok-bg: #dcf4ed;
+  --ok-ink: #075e50;
+  --ok-mark: #0f9580;
+  --tight-bg: #fff0cf;
+  --tight-ink: #6b4200;
+  --tight-mark: #d18700;
+  --risk-bg: #fde5e2;
+  --risk-ink: #9c1409;
+  --risk-mark: #cf2e20;
+  --idle-bg: #e5ebf4;
+  --idle-ink: #2a3a55;
+  --idle-mark: #5b6f8f;
 
   /* Type: body 18px for older eyes; never below 16px. */
-  --font: 'Public Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-hi: 'Noto Sans Devanagari', 'Nirmala UI', 'Mangal', system-ui, sans-serif;
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-hi: 'Inter', 'Noto Sans Devanagari', 'Nirmala UI', 'Mangal', system-ui, sans-serif;
   --text-sm: 1rem;
-  --text-md: 1.125rem;
-  --text-lg: 1.375rem;
-  --text-xl: 1.75rem;
-  --text-2xl: 2.125rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.625rem;
   --leading: 1.5;
   --leading-tight: 1.2;
 
@@ -52,14 +63,44 @@
   --s7: 3rem;
 
   /* Shape and size */
-  --radius: 0.625rem;
+  --radius: 0.75rem;
   --radius-lg: 1rem;
   --tap: 3rem; /* 48px, above the 44px minimum */
   --tap-main: 3.5rem; /* the one main action */
   --page-max: 36rem;
-  --shadow: 0 1px 2px rgb(21 24 29 / 0.08), 0 4px 16px rgb(21 24 29 / 0.06);
+  --shadow: 0 1px 2px rgb(16 28 51 / 0.05), 0 6px 20px rgb(16 28 51 / 0.06);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --fast: 160ms;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0a1222;
+  --paper: #131f36;
+  --surface: #1c2a46;
+  --ink: #eef3fb;
+  --muted: #aebbd0;
+  --line: #7688a6;
+  --hairline: #2a3a59;
+  --primary: #9cc2ff;
+  --primary-press: #bcd6ff;
+  --on-primary: #0a1222;
+  --accent: #5fd9c3;
+  --focus: #5fd9c3;
+  --header: #0e1a31;
+  --ok-bg: #0d3a34;
+  --ok-ink: #7ce6d0;
+  --ok-mark: #2fc3a8;
+  --tight-bg: #42310b;
+  --tight-ink: #ffd585;
+  --tight-mark: #f0a92b;
+  --risk-bg: #4b1c1a;
+  --risk-ink: #ffb9b1;
+  --risk-mark: #f0695c;
+  --idle-bg: #20304e;
+  --idle-ink: #cbd8ee;
+  --idle-mark: #8fa3c4;
+  --shadow: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

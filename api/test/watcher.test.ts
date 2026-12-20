@@ -142,8 +142,8 @@ describe('watcher scenarios', () => {
     expect(s.watches.get(W1)!.active).toBe(false);
 
     // One alert per real change (not for NOT_STARTED → ON_TRACK), each tagged with the trip so a newer one replaces it.
-    expect(s.sent.map((n) => n.title)).toEqual(['🟡 Connection getting tight', '⚠️ Connection at risk', '⛔ 99902 has left']);
-    expect(s.sent[0]).toMatchObject({ body: 'About 15 min to change at New Delhi. 99901 is 1 hr 20 min late.', url: `/t/${'T'.repeat(21)}`, tag: 'T'.repeat(21) });
+    expect(s.sent.map((n) => n.title)).toEqual(['Connection getting tight', 'Connection at risk', '99902 has left']);
+    expect(s.sent[0]).toMatchObject({ body: 'About 15 min to spare at New Delhi. 99901 is 1 hr 20 min late.', url: `/t/${'T'.repeat(21)}`, tag: 'T'.repeat(21) });
     expect(s.mailed).toEqual(s.sent.map((n) => `a@example.com ${n.title}`)); // the email goes out alongside
     expect(s.trip()).toMatchObject({ lastNotifiedState: 'MISSED', notifyCount: 3 });
   });
@@ -153,10 +153,10 @@ describe('watcher scenarios', () => {
     const bad = setup({ live: { [L1]: [run1('2026-12-18T15:00:00Z', 200), run1('2026-12-18T17:45:00Z', 200), run1('2026-12-18T18:00:00Z', 200), run1('2026-12-18T18:40:00Z', 200)] } });
     await bad.at('2026-12-18T15:00:00Z', W1);
     await bad.at('2026-12-18T15:05:00Z', W1);
-    expect(bad.sent.map((n) => n.title)).toEqual(["❌ You'll probably miss 99902"]);
+    expect(bad.sent.map((n) => n.title)).toEqual(["You'll probably miss 99902"]);
     expect(bad.sent[0]!.body).toContain('Decide by 12:00 am, 19 Dec');
     for (const t of ['17:45', '18:00', '18:40']) await bad.at(`2026-12-18T${t}:00Z`, W1);
-    expect(bad.sent.slice(1).map((n) => n.title)).toEqual(['⏰ 45 min left to decide']);
+    expect(bad.sent.slice(1).map((n) => n.title)).toEqual(['45 min left to decide']);
     expect(bad.mailed).toHaveLength(2);
 
     const fine = setup({ live: { [L1]: [run1('2026-12-18T17:45:00Z', 0)] } });
@@ -167,7 +167,7 @@ describe('watcher scenarios', () => {
   it('train 1 cancelled: keeps watching until the train 2 refund deadline has had its reminder', async () => {
     const s = setup({ live: { [L1]: [run1('2026-12-18T15:00:00Z', 0, { state: 'CANCELLED' })] } });
     for (const t of ['15:00', '15:15', '17:45']) expect(await s.at(`2026-12-18T${t}:00Z`, W1)).toBe('CANCELLED');
-    expect(s.sent.map((n) => n.title)).toEqual(['🚫 99901 cancelled', '⏰ 45 min left to decide']);
+    expect(s.sent.map((n) => n.title)).toEqual(['99901 cancelled', '45 min left to decide']);
     expect(s.sent[1]!.body).toContain('99901 is cancelled.');
     expect(await s.at('2026-12-18T17:50:00Z', W1)).toBe('finished');
   });
@@ -201,7 +201,7 @@ describe('watcher scenarios', () => {
     const s = setup({ live: { [L1]: [{ ...run1('2026-12-18T15:00:00Z', 0), state: 'CANCELLED' }] } });
     s.failPush(410);
     await s.at('2026-12-18T15:00:00Z', W1);
-    expect(s.mailed).toEqual(['a@example.com 🚫 99901 cancelled']); // a dead phone never blocks the email
+    expect(s.mailed).toEqual(['a@example.com 99901 cancelled']); // a dead phone never blocks the email
     expect(s.trip()).toMatchObject({ status: { state: 'CANCELLED' }, lastNotifiedState: 'CANCELLED' });
     expect(s.subs.size).toBe(0);
   });
@@ -287,7 +287,7 @@ describe('watcher scenarios', () => {
     await s.at('2026-12-19T18:01:00Z', pk);
     await s.at('2026-12-19T18:06:00Z', pk);
     expect(s.trip().status!.state).toBe('LIKELY_MISS');
-    expect(s.sent.map((n) => n.title)).toEqual(["Replay · ❌ You'll probably miss 99902", 'Replay · ⏰ 24 min left to decide']);
+    expect(s.sent.map((n) => n.title)).toEqual(["Replay · You'll probably miss 99902", 'Replay · 24 min left to decide']);
     expect(s.provider.calls.filter((c) => JSON.stringify(c).includes('live'))).toEqual([]); // never asks for live data
   });
 

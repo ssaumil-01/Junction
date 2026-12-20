@@ -31,8 +31,8 @@ export type TripView = {
   lang?: 'en' | 'hi';
   isOwner: boolean;
   legs: [
-    { trainNo: string; trainName: string; runDate: string; fromStn: string; toStn: string; schedArr: string; eta: string; delayMin: number; ntesUrl: string },
-    { trainNo: string; trainName: string; runDate: string; fromStn: string; toStn: string; schedDep: string; etd: string; delayMin: number; etaFinal: string; ntesUrl: string },
+    { trainNo: string; trainName: string; runDate: string; fromStn: string; toStn: string; /** Missing in copies saved before 20 Dec. */ schedDep?: string; schedArr: string; eta: string; delayMin: number; ntesUrl: string },
+    { trainNo: string; trainName: string; runDate: string; fromStn: string; toStn: string; schedDep: string; etd: string; delayMin: number; schedArr?: string; etaFinal: string; ntesUrl: string },
   ];
   change: { arriveStn: string; departStn: string; sameStation: boolean; requiredTransferMin: number; mode: 'walk' | 'metro' | 'cab' };
   status: {

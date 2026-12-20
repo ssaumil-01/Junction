@@ -93,7 +93,7 @@ export default defineConfig(({ command, mode }) => {
             },
           }],
         },
-        includeAssets: ['favicon.svg', 'fonts/public-sans.woff2'],
+        includeAssets: ['favicon.svg', 'fonts/inter.woff2'],
         manifest: {
           name: 'Junction: train connection alarm',
           short_name: 'Junction',
@@ -102,7 +102,7 @@ export default defineConfig(({ command, mode }) => {
           start_url: '/',
           display: 'standalone',
           background_color: '#ffffff',
-          theme_color: '#14407a',
+          theme_color: '#12294f',
           icons: [
             { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
             { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },

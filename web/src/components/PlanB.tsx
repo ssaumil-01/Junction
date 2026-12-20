@@ -4,6 +4,8 @@ import { ApiErr, getPlanB, type PlanBTrain, type TripView } from '../lib/api';
 import { useI18n, type Key } from '../lib/i18n';
 import { formatDur, formatWhen } from '../lib/time';
 import { stn } from '../lib/ui';
+import { Icon } from './Icon';
+import { Rich } from './Rich';
 
 /** Later trains for a trip: undefined while loading, an ApiErr when they could not be read. */
 export function usePlanB(tripId: string) {
@@ -26,17 +28,21 @@ export function PlanBCard({ train: p, finalStn, now, heading: H = 'h3' }: { trai
   const when = (iso: string) => formatWhen(iso, lang, new Date(now));
   return (
     <article className="option num">
-      <H>
-        {p.trainNo} {p.trainName}
-      </H>
-      <p>
-        <strong>{t('tl_leaves', { stn: `${p.fromName} (${p.fromStn})`, when: when(p.dep) })}</strong>
-      </p>
-      <p>{t('tl_arrives', { stn: finalStn, when: when(p.arrFinal) })}</p>
+      <div className="head">
+        <span className="tile" data-tone="ok"><Icon name="train" /></span>
+        <H>
+          {p.trainNo} {p.trainName}
+        </H>
+      </div>
+      <div className="times">
+        <p><Rich text={t('planb_leaves', { stn: `${p.fromName} (${p.fromStn})`, when: when(p.dep) })} /></p>
+        <p><Rich text={t('planb_arrives', { stn: finalStn, when: when(p.arrFinal) })} /></p>
+      </div>
       {p.move && <p>{t(p.move.mode === 'walk' ? 'planb_walk' : 'planb_move', { mode: t(`mode_${p.move.mode}` as Key), stn: p.fromName, min: p.move.min })}</p>}
-      <p className="hint">{p.delayMin === null ? t('planb_sched') : p.delayMin > 0 ? t('planb_late', { dur: formatDur(p.delayMin, lang) }) : t('tl_on_time')}</p>
+      <p className="badge" data-tone={p.delayMin === null ? undefined : p.delayMin > 0 ? 'tight' : 'ok'}>{p.delayMin === null ? t('planb_sched') : p.delayMin > 0 ? t('planb_late', { dur: formatDur(p.delayMin, lang) }) : t('tl_on_time')}</p>
       <a className="btn btn-small" href={p.irctcUrl} target="_blank" rel="noopener noreferrer" aria-label={`${t('planb_seats')}: ${p.trainNo}`}>
         {t('planb_seats')}
+        <Icon name="external" />
       </a>
     </article>
   );

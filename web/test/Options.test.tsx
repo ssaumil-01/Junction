@@ -194,7 +194,7 @@ describe('battery tip', () => {
     expect(screen.queryByText(/delay alerts/)).toBeNull();
     cleanup();
     open();
-    expect(await screen.findByText('Alerts are on for this trip.')).toBeTruthy();
+    expect(await screen.findByText('Alerts are on')).toBeTruthy();
     expect(screen.queryByText(/delay alerts/)).toBeNull();
   });
 });
