@@ -56,11 +56,16 @@ describe('evaluateRisk: slack states', () => {
   });
 
   it('projects a growing delay, damped and capped at +90', () => {
-    const r = evaluateRisk({ ...base, live1: run1(30), trend1PerHour: 30 }); // +37.5
-    expect(r.slackMin).toBe(8);
-    expect(r.state).toBe('AT_RISK');
+    const r = evaluateRisk({ ...base, live1: run1(30), trend1PerHour: 30 }); // 2 h ahead: +30
+    expect(r.slackMin).toBe(15);
+    expect(r.state).toBe('TIGHT');
     expect(evaluateRisk({ ...base, live1: run1(30), trend1PerHour: 500 }).slackMin).toBe(-45);
     expect(evaluateRisk({ ...base, live1: run1(30), trend1PerHour: -40 }).slackMin).toBe(45);
+  });
+
+  it('a small growth never becomes hours of delay because the change is far away', () => {
+    const r = evaluateRisk({ ...base, now: '2026-12-19T10:00:00Z', live1: run1(15, { observedAt: '2026-12-19T10:00:00Z' }), trend1PerHour: 12 }); // 14 h before the change
+    expect(r).toMatchObject({ state: 'ON_TRACK', slackMin: 48 });
   });
 
   it('prefers the upstream ETA at the change station over delayMin', () => {
@@ -193,5 +198,10 @@ describe('trendPerHour', () => {
         now,
       ),
     ).toBe(30);
+  });
+
+  it('readings minutes apart are noise, not a trend', () => {
+    const obs = [{ observedAt: '2026-12-19T21:50:00Z', delayMin: 5 }, { observedAt: '2026-12-19T21:56:00Z', delayMin: 14 }];
+    expect(trendPerHour(obs, '2026-12-19T22:00:00Z')).toBe(0);
   });
 });

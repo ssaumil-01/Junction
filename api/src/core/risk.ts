@@ -34,7 +34,7 @@ const skips = (l: LiveStatus | undefined, ...stns: string[]): string[] =>
   l?.divertedSkips ? stns.filter((s) => l.divertedSkips!.includes(s)) : l?.state === 'DIVERTED' ? stns : [];
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
-/** Delay growth per hour from observations in the last 120 min (needs >= 2), else 0. */
+/** Delay growth per hour from observations in the last 120 min, else 0. Readings less than 30 min apart say nothing about a trend. */
 export function trendPerHour(obs: { observedAt: IsoUtc; delayMin: number }[], now: IsoUtc): number {
   const recent = obs
     .filter((o) => minutesBetween(o.observedAt, now) <= 120)
@@ -43,7 +43,7 @@ export function trendPerHour(obs: { observedAt: IsoUtc; delayMin: number }[], no
   const first = recent[0]!;
   const last = recent[recent.length - 1]!;
   const hours = minutesBetween(first.observedAt, last.observedAt) / 60;
-  return hours > 0 ? (last.delayMin - first.delayMin) / hours : 0;
+  return hours >= 0.5 ? (last.delayMin - first.delayMin) / hours : 0;
 }
 
 function leg2Departed(i: RiskInput, etd2: IsoUtc): { at: IsoUtc; rule: string } | null {
@@ -80,7 +80,8 @@ export function evaluateRisk(i: RiskInput): RiskResult {
 
   const arrivedRule = leg1Arrived(l1, i.leg1Stops, i.arriveStn);
   const h1 = arrivedRule ? 0 : Math.max(0, minutesBetween(i.now, addMinutes(i.a1s, d1)) / 60);
-  const proj1 = d1 + (arrivedRule ? 0 : clamp((i.trend1PerHour ?? 0) * h1 * 0.5, 0, 90));
+  // Two hours of growth is evidence for the next two hours, not for a whole night on the rails.
+  const proj1 = d1 + (arrivedRule ? 0 : clamp((i.trend1PerHour ?? 0) * Math.min(h1, 2) * 0.5, 0, 90));
   const eta1 = addMinutes(i.a1s, proj1);
   const etd2 = addMinutes(i.d2s, d2);
   const slack = minutesBetween(eta1, etd2) - T;
